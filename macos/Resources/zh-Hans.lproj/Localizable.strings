@@ -940,3 +940,7 @@
 "Rapport non enregistré : %@" = "报告未保存：%@";
 "Nettoyage automatique impossible : %@" = "无法设置自动清理：%@";
 "Fréquence" = "频率";
+"L'application tourne depuis un emplacement temporaire. Déplacez-la dans le dossier Applications, puis relancez-la." = "此 App 正从临时位置运行。请将其移到“应用程序”文件夹，然后重新打开。";
+"Le programme planifié est introuvable : réactivez le nettoyage automatique depuis cette application." = "找不到计划的程序：请在此 App 中重新启用自动清理。";
+"Seuls les fichiers modifiés depuis plus d'un jour sont placés dans la Corbeille : ils restent récupérables." = "只有超过一天未修改的文件会被移到废纸篓：它们仍可恢复。";
+"%@ déplacés vers la Corbeille" = "%@ 已移到废纸篓";

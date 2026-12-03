@@ -940,3 +940,7 @@
 "Rapport non enregistré : %@" = "レポートを保存できませんでした: %@";
 "Nettoyage automatique impossible : %@" = "自動クリーンアップを設定できませんでした: %@";
 "Fréquence" = "頻度";
+"L'application tourne depuis un emplacement temporaire. Déplacez-la dans le dossier Applications, puis relancez-la." = "このアプリは一時的な場所から実行されています。「アプリケーション」フォルダに移動してから開き直してください。";
+"Le programme planifié est introuvable : réactivez le nettoyage automatique depuis cette application." = "予定されたプログラムが見つかりません。このアプリで自動クリーンアップをもう一度有効にしてください。";
+"Seuls les fichiers modifiés depuis plus d'un jour sont placés dans la Corbeille : ils restent récupérables." = "1 日以上変更されていないファイルだけがゴミ箱に移動されます。元に戻すことができます。";
+"%@ déplacés vers la Corbeille" = "%@ をゴミ箱に移動しました";

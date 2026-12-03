@@ -6,17 +6,38 @@
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const isWord = (c) => !!c && /[\p{L}\p{N}_]/u.test(c);
 
-  // Remplace `needle` sans tenir compte de la casse ASCII ; avec `bounded`, seulement comme mot entier.
+  // Minuscules par point de code (indices de l'original conservés : certaines minuscules changent de longueur).
+  function fold(text) {
+    let low = '';
+    const at = [];
+    for (let i = 0; i < text.length;) {
+      const cp = text.codePointAt(i), n = cp > 0xffff ? 2 : 1;
+      const l = text.slice(i, i + n).toLowerCase();
+      for (let k = 0; k < l.length; k++) at.push(i);
+      low += l;
+      i += n;
+    }
+    at.push(text.length);
+    return { low, at };
+  }
+
+  // Remplace `needle` sans tenir compte de la casse (Unicode) ; avec `bounded`, seulement comme mot entier.
   function replaceAll(text, needle, by, bounded) {
     if (!needle) return text;
-    const hay = text.replace(/[A-Z]/g, (c) => c.toLowerCase()), n = needle.replace(/[A-Z]/g, (c) => c.toLowerCase());
-    let out = '', i = 0;
+    const h = fold(text), n = fold(needle).low;
+    if (!n) return text;
+    let out = '', i = 0, from = 0;
     for (;;) {
-      const j = hay.indexOf(n, i);
+      const j = h.low.indexOf(n, from);
       if (j < 0) break;
-      const ok = !bounded || (!isWord(text[j - 1]) && !isWord(text[j + n.length]));
-      out += text.slice(i, j) + (ok ? by : text.slice(j, j + n.length));
-      i = j + n.length;
+      const s = h.at[j], e = h.at[j + n.length];
+      from = j + 1;
+      if (s < i || (j > 0 && h.at[j - 1] === s) || (j + n.length < h.low.length && h.at[j + n.length - 1] === e)) continue; // au milieu d'une lettre
+      const ok = !bounded || (!isWord(text[s - 1]) && !isWord(text[e]));
+      if (!ok) continue;
+      out += text.slice(i, s) + by;
+      i = e;
+      from = j + n.length;
     }
     return out + text.slice(i);
   }
@@ -29,7 +50,9 @@
       s = replaceAll(s, home, '%USERPROFILE%', false);
       s = replaceAll(s, home.replace(/\\/g, '/'), '%USERPROFILE%', false);
     }
-    if (who.user && who.user.length >= 2) s = replaceAll(s, who.user, tr('utilisateur'), true);
+    // le dernier composant du dossier personnel peut différer du nom de session (compte Microsoft)
+    const profile = home.split(/[\\/]/).pop();
+    for (const w of new Set([who.user, profile])) if (w && w.length >= 2) s = replaceAll(s, w, tr('utilisateur'), true);
     if (who.computer && who.computer.length >= 2) s = replaceAll(s, who.computer, tr('ordinateur'), true);
     return s;
   }

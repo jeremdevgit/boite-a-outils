@@ -940,3 +940,7 @@
 "Rapport non enregistré : %@" = "Rapporto non salvato: %@";
 "Nettoyage automatique impossible : %@" = "Impossibile configurare la pulizia automatica: %@";
 "Fréquence" = "Frequenza";
+"L'application tourne depuis un emplacement temporaire. Déplacez-la dans le dossier Applications, puis relancez-la." = "L'app è in esecuzione da una posizione temporanea. Spostala nella cartella Applicazioni e riaprila.";
+"Le programme planifié est introuvable : réactivez le nettoyage automatique depuis cette application." = "Il programma pianificato non è stato trovato: riattiva la pulizia automatica da questa app.";
+"Seuls les fichiers modifiés depuis plus d'un jour sont placés dans la Corbeille : ils restent récupérables." = "Solo i file non modificati da più di un giorno vengono spostati nel Cestino: restano recuperabili.";
+"%@ déplacés vers la Corbeille" = "%@ spostati nel Cestino";

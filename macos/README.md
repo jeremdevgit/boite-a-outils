@@ -79,3 +79,12 @@ Pour une analyse complète : Réglages Système › Confidentialité et sécurit
 ## Recherche de fichiers (1.6)
 
 Un nouvel onglet retrouve fichiers et dossiers par nom ou chemin complet, avec jokers, filtres type/taille/date, tri, affichage dans le Finder et copie du chemin. Choisissez un dossier, ou Tout l’ordinateur, puis construisez l’index local en mémoire. La première analyse est progressive et annulable ; les dossiers inaccessibles et les liens sont ignorés. Reconstruisez l’index pour inclure les changements du disque.
+
+## Nettoyage automatique (1.7)
+
+Désactivé par défaut. Une fois activé, un LaunchAgent utilisateur (`~/Library/LaunchAgents/com.boiteaoutils.mac.autoclean.plist`) lance l'app sans fenêtre ; seuls les fichiers de caches et de journaux modifiés depuis plus d'un jour sont placés dans la Corbeille. Au lancement, l'app réécrit l'agent vers son emplacement courant. Si vous supprimez l'app sans désactiver le nettoyage, retirez l'agent à la main :
+
+```sh
+launchctl bootout gui/$(id -u)/com.boiteaoutils.mac.autoclean
+rm ~/Library/LaunchAgents/com.boiteaoutils.mac.autoclean.plist
+```

@@ -940,3 +940,7 @@
 "Rapport non enregistré : %@" = "Relatório não guardado: %@";
 "Nettoyage automatique impossible : %@" = "Não foi possível configurar a limpeza automática: %@";
 "Fréquence" = "Frequência";
+"L'application tourne depuis un emplacement temporaire. Déplacez-la dans le dossier Applications, puis relancez-la." = "A app está a ser executada a partir de uma localização temporária. Mova-a para a pasta Aplicações e abra-a novamente.";
+"Le programme planifié est introuvable : réactivez le nettoyage automatique depuis cette application." = "O programa agendado não foi encontrado: volte a ativar a limpeza automática nesta app.";
+"Seuls les fichiers modifiés depuis plus d'un jour sont placés dans la Corbeille : ils restent récupérables." = "Apenas os ficheiros não modificados há mais de um dia são movidos para o Lixo: continuam recuperáveis.";
+"%@ déplacés vers la Corbeille" = "%@ movidos para o Lixo";

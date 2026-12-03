@@ -6,7 +6,13 @@ const { redact, render } = require('../ui/rapport.js');
 const who = { user: 'Jérémie', home: 'C:\\Users\\Jérémie', computer: 'PC-JEREMIE' };
 assert.equal(redact('C:\\Users\\Jérémie\\AppData\\x.exe', who), 'C:\\Users\\Jérémie\\AppData\\x.exe'.replace('C:\\Users\\Jérémie', '%USERPROFILE%'));
 assert.equal(redact('c:\\users\\jérémie\\a', who), '%USERPROFILE%\\a'); // casse ASCII ignorée
-assert.equal(redact('JÉRÉMIE', { user: 'Jérémie', home: '' }), 'JÉRÉMIE'); // casse non ASCII : exact
+assert.equal(redact('JÉRÉMIE', { user: 'Jérémie', home: '' }), 'utilisateur'); // casse Unicode ignorée
+assert.equal(redact('Dossier JÉRÉMY et jérémy.', { user: 'Jérémy', home: '' }), 'Dossier utilisateur et utilisateur.');
+assert.equal(redact('Jérémys', { user: 'Jérémy', home: '' }), 'Jérémys'); // mot entier
+assert.equal(redact('İstanbul İ x', { user: 'İstanbul', home: '' }), 'utilisateur İ x'); // minuscule plus longue
+// compte Microsoft : le dossier (JD) diffère de la session (Jean Dupont)
+assert.equal(redact('Dossier JD, jd.txt et C:\\Users\\JD\\a', { user: 'Jean Dupont', home: 'C:\\Users\\JD' }), 'Dossier utilisateur, utilisateur.txt et %USERPROFILE%\\a');
+assert.equal(redact('JDK', { user: 'Jean Dupont', home: 'C:\\Users\\JD' }), 'JDK');
 assert.equal(redact('C:\\USERS\\bob\\a', { user: 'Bob', home: 'C:\\Users\\Bob' }), '%USERPROFILE%\\a');
 assert.equal(redact('C:/Users/Bob/a', { user: 'Bob', home: 'C:\\Users\\Bob\\' }), '%USERPROFILE%/a');
 // mot entier seulement : « Bob » dans « Bobby » reste

@@ -112,4 +112,39 @@ mod tests {
         assert_eq!(t, vec!["l95", "l96", "l97", "l98", "l99"]);
         assert_eq!(tail("a\n\n\nb\n", 10), vec!["a", "b"]);
     }
+
+    #[test]
+    fn long_or_quoted_paths_get_a_clear_error() {
+        assert_eq!(validate_exe(r"C:\x\BoiteAOutils.exe"), Ok(()));
+        assert_eq!(validate_exe("C:\\x\\\"y.exe"), Err(ERR_PATH));
+        assert_eq!(validate_exe(""), Err(ERR_PATH));
+        // /TR : 261 caractères au plus, guillemets et drapeau compris
+        let room = MAX_TR - format!("\"\" {FLAG}").chars().count();
+        let ok = format!("C:\\{}", "a".repeat(room - 3));
+        assert_eq!(command(&ok).chars().count(), MAX_TR);
+        assert_eq!(validate_exe(&ok), Ok(()));
+        assert_eq!(validate_exe(&format!("{ok}a")), Err(ERR_TOO_LONG));
+        // les caractères non ASCII comptent pour un caractère
+        let uni = format!("C:\\{}", "é".repeat(room - 3));
+        assert_eq!(validate_exe(&uni), Ok(()));
+    }
+
+    #[test]
+    fn stale_task_target_is_rewritten() {
+        let cur = r"C:\Program Files\B\BoiteAOutils.exe";
+        assert!(!needs_rewrite(Some(cur), cur));
+        assert!(!needs_rewrite(Some(&cur.to_uppercase()), cur)); // Windows : casse ignorée
+        assert!(needs_rewrite(Some(r"D:\old\BoiteAOutils.exe"), cur));
+        assert!(needs_rewrite(None, cur));
+        assert!(needs_rewrite(Some(""), cur));
+    }
+
+    #[test]
+    fn uninstall_removes_the_scheduled_task_silently() {
+        let a = delete_args();
+        assert_eq!(
+            a,
+            vec!["/Delete", "/TN", "BoiteAOutils\\NettoyageAuto", "/F"]
+        );
+    }
 }

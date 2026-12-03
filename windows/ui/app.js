@@ -478,6 +478,8 @@ views.clean = async (v, live, done = '') => {
 // ── rapport de santé et nettoyage automatique ───────────────────────────
 const SENSOR_UNITS = { temp: '°C', freq: 'MHz', load: '%', pct: '%', power: 'W', fan: 'RPM', volt: 'V' };
 views.report = async (v, live) => {
+  const PLAN_ERRORS = { E_FREQ: 'Fréquence inconnue', E_PATH: 'Chemin de l\'application invalide', E_TOO_LONG: 'Chemin de l\'application trop long pour la tâche planifiée (261 caractères au plus) : installez la Boîte à outils dans un dossier moins profond.', E_REPORT_SIZE: 'Rapport trop volumineux', E_DOCS: 'Dossier Documents introuvable' };
+  const errText = e => { const m = String(e?.message || e || ''); return trad(PLAN_ERRORS[m] || m); };
   const FREQS = [['off', 'Désactivé'], ['daily', 'Tous les jours'], ['weekly', 'Toutes les semaines'], ['monthly', 'Tous les mois']];
   v.innerHTML = `<h1>Rapport et planification</h1><p class="lead">Un rapport de santé à garder ou à envoyer, et un nettoyage automatique qui ne touche qu'aux fichiers sans risque.</p>
     <h2>Rapport de santé</h2>
@@ -486,6 +488,7 @@ views.report = async (v, live) => {
       <div class="row" style="margin-top:10px"><button class="btn primary" id="rp-go">Créer le rapport</button></div><div id="rp-out"></div></div>
     <h2>Nettoyage automatique</h2>
     <div class="card glass"><p>Désactivé par défaut. Une fois activé, le nettoyage s'exécute sans droits administrateur et ne vide que les catégories sans risque listées ci-dessous.</p>
+      <p class="muted small">Ces caches sont supprimés définitivement ; les applications les recréent seules.</p>
       <div class="row">${filterSelect('pl-freq', 'Fréquence', FREQS)}</div><div id="pl-state"><div class="spinner"></div></div></div>`;
   const out = $('#rp-out', v);
   $('#rp-go', v).onclick = async () => {
@@ -503,13 +506,14 @@ views.report = async (v, live) => {
       const html = Rapport.render(data, { redact: $('#rp-redact', v).checked, fmtSize, fmtDuration });
       const r = await bao.call('report.save', { html });
       out.innerHTML = `<div class="note ok">${esc(trad('Rapport enregistré'))} : <span class="mono break">${esc(r.path)}</span></div>`;
-    } catch (e) { out.innerHTML = `<div class="note warn">${esc(e.message || e)}</div>`; }
+    } catch (e) { out.innerHTML = `<div class="note warn">${esc(errText(e))}</div>`; }
     btn.disabled = false;
   };
   const sel = $('#pl-freq', v), box = $('#pl-state', v);
   const show = p => {
     sel.value = p.enabled && p.freq ? p.freq : 'off';
-    box.innerHTML = `<h3>Catégories nettoyées automatiquement</h3><ul>${p.cats.map(c => `<li>${esc(c.label)}</li>`).join('')}</ul>
+    box.innerHTML = `${p.targetMissing ? `<div class="note warn">${esc(trad('Le programme planifié est introuvable : réactivez le nettoyage automatique depuis cette application.'))}</div>` : ''}<h3>Catégories nettoyées automatiquement</h3><ul>${p.cats.map(c => `<li>${esc(c.label)}</li>`).join('')}</ul>
+      <p class="muted small">Ces caches sont supprimés définitivement ; les applications les recréent seules.</p>
       <p class="muted small">Le nettoyage automatique ne s'exécute que lorsque vous êtes connecté à Windows.</p>
       <h3>Journal du nettoyage automatique</h3>${p.log.length ? `<div class="mono small break">${p.log.map(l => { const [d, id, freed, , skipped] = l.split('\t'); return `<div>${esc(d)} · ${esc(id)} · ${esc(fmtSize(+freed))}${+skipped ? ' · ' + esc(plural(+skipped, 'fichier gardé', 'fichiers gardés')) : ''}</div>`; }).reverse().join('')}</div>` : '<p class="muted">Aucun nettoyage automatique pour l\'instant.</p>'}`;
   };
@@ -517,7 +521,7 @@ views.report = async (v, live) => {
   sel.onchange = async () => {
     sel.disabled = true;
     try { const p = await bao.call('plan.set', { freq: sel.value }); show(p); toast(p.enabled ? 'Nettoyage automatique activé' : 'Nettoyage automatique désactivé'); }
-    catch (e) { toast(e.message || String(e)); try { show(await bao.call('plan.get')); } catch (_) { } }
+    catch (e) { toast(errText(e)); try { show(await bao.call('plan.get')); } catch (_) { } }
     sel.disabled = false;
   };
 };

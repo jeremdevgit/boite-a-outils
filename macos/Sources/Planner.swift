@@ -68,14 +68,43 @@ enum AutoClean {
         ]
     }
 
-    static var installedFrequency: AutoCleanFrequency? {
+    static var installedPlist: [String: Any]? {
         guard let d = NSDictionary(contentsOf: plistURL) as? [String: Any], d["Label"] as? String == label else { return nil }
-        return AutoCleanFrequency.from(calendar: d["StartCalendarInterval"] as? [String: Any])
+        return d
+    }
+
+    static var installedFrequency: AutoCleanFrequency? {
+        AutoCleanFrequency.from(calendar: installedPlist?["StartCalendarInterval"] as? [String: Any])
+    }
+
+    /// Exécutable visé par l'agent installé.
+    static var installedExecutable: String? { (installedPlist?["ProgramArguments"] as? [String])?.first }
+
+    /// Vrai si l'agent est installé mais que son exécutable n'existe plus (app déplacée ou supprimée).
+    static var targetMissing: Bool {
+        guard let e = installedExecutable else { return false }
+        return !FileManager.default.fileExists(atPath: e)
+    }
+
+    /// App lancée depuis un emplacement temporaire (App Translocation) : le chemin disparaîtra.
+    static func isTranslocated(_ executable: String) -> Bool { executable.contains("/AppTranslocation/") }
+
+    /// Au lancement : réécrit l'agent vers l'exécutable courant s'il pointe ailleurs ; le retire s'il est illisible.
+    /// Renvoie vrai si l'agent a été réécrit.
+    @discardableResult
+    static func repair(executable: String = Bundle.main.executablePath ?? "") -> Bool {
+        guard FS.exists(plistURL) else { return false }
+        guard let freq = installedFrequency else { _ = apply(.off); return false }
+        guard !executable.isEmpty, !isTranslocated(executable), installedExecutable != executable else { return false }
+        return apply(freq, executable: executable) == nil
     }
 
     /// Active (ou remplace) la planification ; `.off` retire l'agent et son fichier.
     @discardableResult
     static func apply(_ freq: AutoCleanFrequency, executable: String = Bundle.main.executablePath ?? "") -> String? {
+        if freq != .off && isTranslocated(executable) {
+            return String(localized: "L'application tourne depuis un emplacement temporaire. Déplacez-la dans le dossier Applications, puis relancez-la.")
+        }
         if useLaunchctl { _ = Shell.exec("/bin/launchctl", ["bootout", "\(domain)/\(label)"]) }
         guard let dict = plist(freq, executable: executable) else {
             do { if FS.exists(plistURL) { try FS.fm.removeItem(at: plistURL) } } catch { return error.localizedDescription }
@@ -103,15 +132,37 @@ enum AutoClean {
         targets.filter { safeIDs.contains($0.id) }.map { var t = $0; t.olderThanDays = max(t.olderThanDays ?? 0, minAgeDays); return t }
     }
 
-    /// Met à la corbeille (annulable) les éléments des catégories autorisées.
+    /// Fichiers (jamais les dossiers ni les liens) de la cible modifiés depuis plus de `minAgeDays` jours.
+    /// Les dossiers de premier niveau exclus ou ignorés par l'utilisateur sont sautés.
+    static func oldFiles(in t: CleanTarget, ignored: Set<String>, now: Date) -> [(url: URL, size: Int64)] {
+        let skipNames: Set<String> = [".DS_Store", ".localized"]
+        let keys: [URLResourceKey] = [.isRegularFileKey, .isSymbolicLinkKey, .contentModificationDateKey, .totalFileAllocatedSizeKey, .fileAllocatedSizeKey]
+        let limit = Double(max(t.olderThanDays ?? 0, minAgeDays)) * 86_400
+        var out: [(URL, Int64)] = []
+        for r in t.roots {
+            let base = r.hasPrefix("/") ? URL(fileURLWithPath: r) : FS.home.appendingPathComponent(r)
+            let baseDepth = base.pathComponents.count
+            guard let en = FS.fm.enumerator(at: base, includingPropertiesForKeys: keys, options: [], errorHandler: { _, _ in true }) else { continue }
+            for case let u as URL in en {
+                let name = u.lastPathComponent
+                if (u.pathComponents.count == baseDepth + 1 && t.excluded.contains(name)) || ignored.contains(u.path) { en.skipDescendants(); continue }
+                if skipNames.contains(name) { continue }
+                guard let v = try? u.resourceValues(forKeys: Set(keys)), v.isSymbolicLink != true, v.isRegularFile == true else { continue }
+                guard let d = v.contentModificationDate, now.timeIntervalSince(d) >= limit else { continue }
+                out.append((url: u, size: Int64(v.totalFileAllocatedSize ?? v.fileAllocatedSize ?? 0)))
+            }
+        }
+        return out
+    }
+
+    /// Met à la corbeille (annulable) les fichiers anciens des catégories autorisées.
     static func run(targets: [CleanTarget] = CleanTarget.all, ignored: Set<String> = IgnoreList.get("cleaner"), now: Date = Date(),
                     remove: (URL) throws -> Void = { try FS.remove($0, permanently: false) }) -> [Outcome] {
-        var seen = Set<String>()
         var out: [Outcome] = []
         for t in allowed(targets) {
             var freed: Int64 = 0, removed = 0, failed = 0
-            for item in t.collectItems(ignoredPaths: ignored, seen: &seen, now: now) {
-                do { try remove(item.url); freed += item.size; removed += 1 } catch { failed += 1 }
+            for f in oldFiles(in: t, ignored: ignored, now: now) {
+                do { try remove(f.url); freed += f.size; removed += 1 } catch { failed += 1 }
             }
             out.append(Outcome(id: t.id, freed: freed, removed: removed, failed: failed))
         }
@@ -172,7 +223,7 @@ enum HealthReport {
     static func replace(_ text: String, _ needle: String, with by: String, bounded: Bool) -> String {
         guard !needle.isEmpty else { return text }
         let chars = Array(text), n = Array(needle)
-        func low(_ c: Character) -> Character { c.isASCII ? Character(c.lowercased()) : c }
+        func low(_ c: Character) -> String { c.lowercased() }
         var out = "", i = 0
         while i < chars.count {
             if i + n.count <= chars.count, (0..<n.count).allSatisfy({ low(chars[i + $0]) == low(n[$0]) }) {
@@ -268,12 +319,13 @@ enum HealthReport {
 
 final class PlannerModel: ObservableObject, @unchecked Sendable {
     @Published var frequency: AutoCleanFrequency = AutoClean.installedFrequency ?? .off
+    @Published var targetMissing = AutoClean.targetMissing
     @Published var message: String?
     @Published var busy = false
     @Published var redact = true
     @Published var log: [(date: String, id: String, freed: Int64, failed: Int)] = AutoClean.recentLog()
 
-    func reload() { frequency = AutoClean.installedFrequency ?? .off; log = AutoClean.recentLog() }
+    func reload() { frequency = AutoClean.installedFrequency ?? .off; targetMissing = AutoClean.targetMissing; log = AutoClean.recentLog() }
 
     func setFrequency(_ f: AutoCleanFrequency) {
         if let err = AutoClean.apply(f) { message = String(localized: "Nettoyage automatique impossible : \(err)") }
@@ -339,14 +391,17 @@ struct PlannerView: View {
                         ForEach(CleanTarget.all.filter { AutoClean.safeIDs.contains($0.id) }, id: \.id) { t in
                             Label(t.name, systemImage: t.icon)
                         }
-                        Text("Les éléments nettoyés sont placés dans la Corbeille : ils restent récupérables.").font(.caption).foregroundStyle(.secondary)
+                        if model.targetMissing {
+                            Label("Le programme planifié est introuvable : réactivez le nettoyage automatique depuis cette application.", systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                        }
+                        Text("Seuls les fichiers modifiés depuis plus d'un jour sont placés dans la Corbeille : ils restent récupérables.").font(.caption).foregroundStyle(.secondary)
                         Text("Le nettoyage automatique ne s'exécute que lorsque votre session est ouverte.").font(.caption).foregroundStyle(.secondary)
                         Text("Journal du nettoyage automatique").font(.subheadline.bold())
                         if model.log.isEmpty {
                             Text("Aucun nettoyage automatique pour l'instant.").foregroundStyle(.secondary)
                         } else {
                             ForEach(Array(model.log.enumerated()), id: \.offset) { _, l in
-                                Text("\(l.date) · \(CleanTarget.all.first { $0.id == l.id }?.name ?? l.id) · \(formatBytes(l.freed))")
+                                Text("\(l.date) · \(CleanTarget.all.first { $0.id == l.id }?.name ?? l.id) · \(String(localized: "\(formatBytes(l.freed)) déplacés vers la Corbeille"))")
                                     .font(.caption.monospacedDigit())
                             }
                         }

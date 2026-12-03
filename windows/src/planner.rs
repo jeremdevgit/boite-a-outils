@@ -44,13 +44,46 @@ impl Freq {
     }
 }
 
+/// Longueur maximale de l'option /TR de schtasks.
+pub const MAX_TR: usize = 261;
+/// Codes d'erreur : l'interface les traduit (aucun texte français côté Rust).
+pub const ERR_FREQ: &str = "E_FREQ";
+pub const ERR_PATH: &str = "E_PATH";
+pub const ERR_TOO_LONG: &str = "E_TOO_LONG";
+pub const ERR_REPORT_SIZE: &str = "E_REPORT_SIZE";
+pub const ERR_DOCS: &str = "E_DOCS";
+
+/// Commande exécutée par la tâche : l'application entre guillemets, puis le drapeau.
+pub fn command(exe: &str) -> String {
+    format!("\"{exe}\" {FLAG}")
+}
+
+/// Vérifie que le chemin de l'application tient dans une commande /TR valable.
+pub fn validate_exe(exe: &str) -> Result<(), &'static str> {
+    if exe.is_empty() || exe.contains('"') {
+        return Err(ERR_PATH);
+    }
+    if command(exe).chars().count() > MAX_TR {
+        return Err(ERR_TOO_LONG);
+    }
+    Ok(())
+}
+
+/// Vrai si la tâche enregistrée ne pointe pas vers l'exécutable courant (chemin périmé ou inconnu).
+pub fn needs_rewrite(saved: Option<&str>, current: &str) -> bool {
+    match saved {
+        Some(s) if !s.is_empty() => s.to_lowercase() != current.to_lowercase(),
+        _ => true,
+    }
+}
+
 /// Arguments de `schtasks /Create` : tâche de l'utilisateur courant, droits limités.
 pub fn create_args(freq: Freq, exe: &str) -> Vec<String> {
     let mut a: Vec<String> = ["/Create", "/TN", TASK_NAME, "/TR"]
         .iter()
         .map(|s| s.to_string())
         .collect();
-    a.push(format!("\"{exe}\" {FLAG}"));
+    a.push(command(exe));
     let (sc, day) = match freq {
         Freq::Daily => ("DAILY", None),
         Freq::Weekly => ("WEEKLY", Some("SUN")),

@@ -940,3 +940,7 @@
 "Rapport non enregistré : %@" = "Bericht nicht gespeichert: %@";
 "Nettoyage automatique impossible : %@" = "Automatische Bereinigung konnte nicht eingerichtet werden: %@";
 "Fréquence" = "Häufigkeit";
+"L'application tourne depuis un emplacement temporaire. Déplacez-la dans le dossier Applications, puis relancez-la." = "Die App läuft von einem temporären Ort. Verschieben Sie sie in den Ordner „Programme“ und öffnen Sie sie erneut.";
+"Le programme planifié est introuvable : réactivez le nettoyage automatique depuis cette application." = "Das geplante Programm wurde nicht gefunden: Aktivieren Sie die automatische Bereinigung in dieser App erneut.";
+"Seuls les fichiers modifiés depuis plus d'un jour sont placés dans la Corbeille : ils restent récupérables." = "Nur Dateien, die seit mehr als einem Tag nicht geändert wurden, werden in den Papierkorb gelegt: Sie lassen sich wiederherstellen.";
+"%@ déplacés vers la Corbeille" = "%@ in den Papierkorb verschoben";

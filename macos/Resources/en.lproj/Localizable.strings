@@ -940,3 +940,7 @@
 "Rapport non enregistré : %@" = "Report not saved: %@";
 "Nettoyage automatique impossible : %@" = "Automatic cleaning could not be set up: %@";
 "Fréquence" = "Frequency";
+"L'application tourne depuis un emplacement temporaire. Déplacez-la dans le dossier Applications, puis relancez-la." = "The app is running from a temporary location. Move it to the Applications folder, then reopen it.";
+"Le programme planifié est introuvable : réactivez le nettoyage automatique depuis cette application." = "The scheduled program cannot be found: turn automatic cleaning on again from this app.";
+"Seuls les fichiers modifiés depuis plus d'un jour sont placés dans la Corbeille : ils restent récupérables." = "Only files not modified for more than a day are moved to the Trash: they can still be recovered.";
+"%@ déplacés vers la Corbeille" = "%@ moved to the Trash";

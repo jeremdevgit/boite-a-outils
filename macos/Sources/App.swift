@@ -13,6 +13,7 @@ struct BoiteAOutilsApp: App {
             AutoClean.runHeadless()
             exit(0)
         }
+        AutoClean.repair()
     }
 
     var body: some Scene {

@@ -236,20 +236,28 @@ fn plan_config_path() -> PathBuf {
     win::data_dir().join("planificateur.json")
 }
 
+/// Réglage enregistré : fréquence et exécutable ciblé par la tâche (le chemin est celui du moment de l'activation).
+fn plan_saved() -> (Option<planner::Freq>, Option<String>) {
+    let v = std::fs::read(plan_config_path()).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok());
+    let freq = v.as_ref().and_then(|v| v["freq"].as_str().and_then(planner::Freq::parse));
+    let exe = v.as_ref().and_then(|v| v["exe"].as_str().map(str::to_string));
+    (freq, exe)
+}
+
 /// État du nettoyage automatique : la tâche planifiée fait foi, la fréquence vient du fichier de réglage.
+/// `targetMissing` : l'exécutable visé par la tâche n'existe plus (application déplacée ou supprimée).
 fn plan_get() -> Value {
     let enabled = schtasks(&planner::query_args()).is_ok();
-    let freq = std::fs::read(plan_config_path())
-        .ok()
-        .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
-        .and_then(|v| v["freq"].as_str().and_then(planner::Freq::parse))
-        .filter(|_| enabled);
+    let (freq, exe) = plan_saved();
+    let freq = freq.filter(|_| enabled);
+    let target_missing = enabled && exe.as_deref().is_some_and(|e| !std::path::Path::new(e).exists());
     let log = std::fs::read_to_string(auto_log_path()).unwrap_or_default();
     let cats: Vec<Value> = clean::CATS.iter().filter(|c| clean::auto_ids().iter().any(|i| i == c.id)).map(|c| json!({ "id": c.id, "label": c.label })).collect();
-    json!({ "enabled": enabled, "freq": freq.map(|f| f.id()), "cats": cats, "log": planner::tail(&log, 30) })
+    json!({ "enabled": enabled, "freq": freq.map(|f| f.id()), "targetMissing": target_missing, "cats": cats, "log": planner::tail(&log, 30) })
 }
 
 /// freq = "off" : retire la tâche ; sinon la crée (ou la remplace) au niveau utilisateur.
+/// Les erreurs sont des codes (planner::ERR_*) traduits par l'interface.
 fn plan_set(freq: &str) -> Result<Value, String> {
     if freq == "off" {
         if schtasks(&planner::query_args()).is_ok() {
@@ -258,23 +266,31 @@ fn plan_set(freq: &str) -> Result<Value, String> {
         let _ = std::fs::remove_file(plan_config_path());
         return Ok(plan_get());
     }
-    let f = planner::Freq::parse(freq).ok_or("fréquence inconnue")?;
+    let f = planner::Freq::parse(freq).ok_or(planner::ERR_FREQ)?;
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let exe = exe.to_string_lossy().to_string();
-    if exe.contains('"') {
-        return Err("chemin de l'application invalide".into());
-    }
+    planner::validate_exe(&exe)?;
     schtasks(&planner::create_args(f, &exe))?;
-    std::fs::write(plan_config_path(), json!({ "freq": f.id() }).to_string()).map_err(|e| e.to_string())?;
+    std::fs::write(plan_config_path(), json!({ "freq": f.id(), "exe": exe }).to_string()).map_err(|e| e.to_string())?;
     Ok(plan_get())
+}
+
+/// Au lancement : si la tâche pointe ailleurs que vers l'exécutable courant, elle est réécrite vers lui.
+fn plan_repair() {
+    let (Some(freq), saved) = plan_saved() else { return };
+    let Ok(exe) = std::env::current_exe() else { return };
+    let exe = exe.to_string_lossy().to_string();
+    if planner::needs_rewrite(saved.as_deref(), &exe) && schtasks(&planner::query_args()).is_ok() {
+        let _ = plan_set(freq.id());
+    }
 }
 
 /// Enregistre le rapport dans Documents (nom fixé ici, jamais fourni par l'interface).
 fn report_save(html: &str) -> Result<Value, String> {
     if html.len() > 4 << 20 {
-        return Err("rapport trop volumineux".into());
+        return Err(planner::ERR_REPORT_SIZE.into());
     }
-    let dir = shell::known_folder(&windows::Win32::UI::Shell::FOLDERID_Documents).ok_or("dossier Documents introuvable")?;
+    let dir = shell::known_folder(&windows::Win32::UI::Shell::FOLDERID_Documents).ok_or(planner::ERR_DOCS)?;
     let stamp: String = win::local_stamp().chars().map(|c| if c.is_ascii_digit() { c } else { '-' }).collect();
     let path = dir.join(format!("Rapport-sante-{stamp}.html"));
     std::fs::write(&path, html).map_err(|e| e.to_string())?;
@@ -315,6 +331,8 @@ fn main() {
     if !win::is_elevated() && !testing() && !args.iter().any(|a| a == "--eleve" || a == "--limite") && win::relaunch_elevated() {
         return;
     }
+
+    plan_repair();
 
     if !runtime::ensure_webview2() {
         return;

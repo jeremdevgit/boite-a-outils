@@ -575,6 +575,14 @@ pub fn repair(step: &dyn Fn(&str)) -> Result<Vec<String>, String> {
     install(&o, step)
 }
 
+/// Retire la tâche planifiée du nettoyage automatique ; sans erreur si elle n'existe pas.
+fn remove_auto_clean_task() {
+    let _ = std::process::Command::new(system_tool("schtasks.exe"))
+        .args(crate::planner::delete_args())
+        .creation_flags(NO_WINDOW)
+        .output();
+}
+
 /// Désinstalle. `everything` supprime aussi l'historique, les sauvegardes,
 /// les outils Sysinternals téléchargés et les réglages.
 pub fn uninstall(everything: bool, step: &dyn Fn(&str)) -> Result<(), String> {
@@ -598,6 +606,7 @@ pub fn uninstall(everything: bool, step: &dyn Fn(&str)) -> Result<(), String> {
     for p in shortcut_paths().into_iter().flatten() {
         let _ = std::fs::remove_file(p);
     }
+    remove_auto_clean_task();
     step("Suppression des fichiers…");
     // uniquement nos fichiers, jamais le contenu complet du dossier
     for f in [APP_EXE, "BoiteAOutils.new", "uninstall.new"] {

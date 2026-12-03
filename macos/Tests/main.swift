@@ -303,6 +303,30 @@ check("exécution : la corbeille n'est jamais touchée", removedURLs.allSatisfy 
 check("exécution : erreurs comptées sans interrompre", AutoClean.run(targets: fakeTargets, ignored: [], now: later) { _ in throw CocoaError(.fileWriteNoPermission) }.first?.failed == 2)
 check("exécution : élément exclu par l'utilisateur respecté", AutoClean.run(targets: fakeTargets, ignored: Set(FS.children(cacheRoot).filter { $0.lastPathComponent == "vieux" }.map(\.path)), now: later) { _ in }.first?.removed == 1)
 check("exécution : dossier absent sans erreur", AutoClean.run(targets: [CleanTarget(id: "caches", name: "c", icon: "x", detail: "", roots: [sandbox.appendingPathComponent("nexistepas").path], permanent: true, preselected: true)], ignored: [], now: later) { _ in }.first == AutoClean.Outcome(id: "caches", freed: 0, removed: 0, failed: 0))
+// caches actifs : seuls les FICHIERS de plus d'un jour partent, le dossier et les fichiers récents restent
+let activeRoot = sandbox.appendingPathComponent("activesim")
+let oldFile = write("activesim/com.apple.Safari/vieux.bin", random(2000)), newFile = write("activesim/com.apple.Safari/recent.bin", random(2000))
+let deepOld = write("activesim/com.apple.Safari/sous/dossier/profond.bin", random(2000))
+try? FS.fm.setAttributes([.modificationDate: Date().addingTimeInterval(-5 * 86_400)], ofItemAtPath: oldFile.path)
+try? FS.fm.setAttributes([.modificationDate: Date().addingTimeInterval(-5 * 86_400)], ofItemAtPath: deepOld.path)
+let outside = write("activesim-cible/secret.bin", random(2000))
+try? FS.fm.setAttributes([.modificationDate: Date().addingTimeInterval(-9 * 86_400)], ofItemAtPath: outside.path)
+try? FS.fm.createSymbolicLink(at: activeRoot.appendingPathComponent("lien"), withDestinationURL: sandbox.appendingPathComponent("activesim-cible"))
+var trashed: [URL] = []
+let activeOut = AutoClean.run(targets: [CleanTarget(id: "caches", name: "c", icon: "x", detail: "", roots: [activeRoot.path], permanent: true, preselected: true)], ignored: []) { trashed.append($0) }
+check("cache actif : seuls les fichiers de plus d'un jour sont pris", Set(trashed.map(\.lastPathComponent)) == ["vieux.bin", "profond.bin"] && activeOut.first?.removed == 2, "\(trashed.map(\.path))")
+check("cache actif : fichier récent gardé, lien non suivi", !trashed.contains(newFile) && !trashed.contains(outside) && FS.exists(outside))
+
+// chemin périmé : agent réécrit vers l'exécutable courant, refus sous AppTranslocation
+let exeA = "/Applications/A.app/Contents/MacOS/BoiteAOutils", exeB = "/Applications/B.app/Contents/MacOS/BoiteAOutils"
+check("translocation : activation refusée", AutoClean.apply(.daily, executable: "/private/var/folders/x/AppTranslocation/ABC/d/B.app/Contents/MacOS/B") != nil && AutoClean.installedFrequency == nil)
+check("agent périmé : détecté et cible absente signalée", AutoClean.apply(.weekly, executable: exeA) == nil && AutoClean.installedExecutable == exeA && AutoClean.targetMissing)
+check("agent périmé : réécrit vers l'exécutable courant", AutoClean.repair(executable: exeB) && AutoClean.installedExecutable == exeB && AutoClean.installedFrequency == .weekly)
+check("agent à jour : rien à réécrire", !AutoClean.repair(executable: exeB))
+check("agent illisible : retiré", { try? "x".write(to: AutoClean.plistURL, atomically: true, encoding: .utf8); return AutoClean.repair(executable: exeB) == false && !FS.exists(AutoClean.plistURL) }())
+check("réparation sans agent : sans effet", !AutoClean.repair(executable: exeB) && !FS.exists(AutoClean.plistURL))
+check("réparation depuis un chemin temporaire : sans effet", AutoClean.apply(.daily, executable: exeA) == nil && !AutoClean.repair(executable: "/x/AppTranslocation/y/App") && AutoClean.installedExecutable == exeA)
+_ = AutoClean.apply(.off)
 AutoClean.appendLog(outcomes)
 AutoClean.appendLog([AutoClean.Outcome(id: "a\tb\nc", freed: 5, removed: 1, failed: 0)])
 check("journal : relu, plus récent d'abord, une ligne par entrée", AutoClean.recentLog().count == 2 && AutoClean.recentLog().first?.freed == 5)
@@ -311,6 +335,7 @@ section("Rapport de santé")
 check("masquage : dossier personnel", HealthReport.redact("/Users/jerem/Library/x", user: "jerem", home: "/Users/jerem", computer: "") == "~/Library/x")
 check("masquage : nom seul, mot entier", HealthReport.redact("jerem et jeremy", user: "jerem", home: "/Users/jerem", computer: "") == "utilisateur et jeremy")
 check("masquage : entrées vides", HealthReport.redact("", user: "", home: "", computer: "") == "" && HealthReport.redact("abc", user: "a", home: "/", computer: "") == "abc")
+check("masquage : casse Unicode", HealthReport.redact("JÉRÉMY et jérémy", user: "Jérémy", home: "/x", computer: "") == "utilisateur et utilisateur")
 check("masquage : Unicode", HealthReport.redact("/Users/Zoé/é", user: "Zoé", home: "/Users/Zoé", computer: "") == "~/é")
 var rd = ReportData()
 rd.date = "2026-12-03"; rd.computer = "Mac-de-Bob"; rd.user = "bob"; rd.home = "/Users/bob"; rd.os = "macOS"; rd.chip = "<b>M9</b>"

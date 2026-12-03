@@ -940,3 +940,7 @@
 "Rapport non enregistré : %@" = "Rapport non enregistré : %@";
 "Nettoyage automatique impossible : %@" = "Nettoyage automatique impossible : %@";
 "Fréquence" = "Fréquence";
+"L'application tourne depuis un emplacement temporaire. Déplacez-la dans le dossier Applications, puis relancez-la." = "L'application tourne depuis un emplacement temporaire. Déplacez-la dans le dossier Applications, puis relancez-la.";
+"Le programme planifié est introuvable : réactivez le nettoyage automatique depuis cette application." = "Le programme planifié est introuvable : réactivez le nettoyage automatique depuis cette application.";
+"Seuls les fichiers modifiés depuis plus d'un jour sont placés dans la Corbeille : ils restent récupérables." = "Seuls les fichiers modifiés depuis plus d'un jour sont placés dans la Corbeille : ils restent récupérables.";
+"%@ déplacés vers la Corbeille" = "%@ déplacés vers la Corbeille";
