@@ -73,6 +73,34 @@ struct CleanTarget: @unchecked Sendable {
     ]
 }
 
+extension CleanTarget {
+    /// Éléments de premier niveau trouvés dans les dossiers de la catégorie (taille non nulle).
+    func collectItems(ignoredPaths: Set<String>, seen: inout Set<String>, now: Date = Date()) -> [CleanItem] {
+        let ignored: Set<String> = [".DS_Store", ".localized"]
+        var items: [CleanItem] = []
+        for r in roots {
+            let base = r.hasPrefix("/") ? URL(fileURLWithPath: r) : FS.home.appendingPathComponent(r)
+            for child in FS.children(base) {
+                let name = child.lastPathComponent
+                if ignored.contains(name) || excluded.contains(name) { continue }
+                if ignoredPaths.contains(child.path) || seen.contains(child.path) { continue }
+                if let m = matcher, !m(child) { continue }
+                if let days = olderThanDays {
+                    let v = try? child.resourceValues(forKeys: [.addedToDirectoryDateKey, .contentModificationDateKey])
+                    let d = v?.addedToDirectoryDate ?? v?.contentModificationDate ?? now
+                    if now.timeIntervalSince(d) < Double(days) * 86_400 { continue }
+                }
+                let s = FS.size(of: child)
+                if s > 0 {
+                    seen.insert(child.path)
+                    items.append(CleanItem(url: child, size: s, selected: preselected))
+                }
+            }
+        }
+        return items
+    }
+}
+
 final class CleanerModel: ObservableObject, @unchecked Sendable {
     @Published var categories: [CleanCategory] = []
     @Published var scanning = false
@@ -90,31 +118,11 @@ final class CleanerModel: ObservableObject, @unchecked Sendable {
         scanning = true
         DispatchQueue.global(qos: .userInitiated).async {
             var cats: [CleanCategory] = []
-            let ignored: Set<String> = [".DS_Store", ".localized"]
             let userIgnored = IgnoreList.get("cleaner")
             var seen = Set<String>()
             for t in CleanTarget.all {
                 DispatchQueue.main.async { self.status = String(localized: "Analyse : \(t.name)…") }
-                var items: [CleanItem] = []
-                for r in t.roots {
-                    let base = r.hasPrefix("/") ? URL(fileURLWithPath: r) : FS.home.appendingPathComponent(r)
-                    for child in FS.children(base) {
-                        let name = child.lastPathComponent
-                        if ignored.contains(name) || t.excluded.contains(name) { continue }
-                        if userIgnored.contains(child.path) || seen.contains(child.path) { continue }
-                        if let m = t.matcher, !m(child) { continue }
-                        if let days = t.olderThanDays {
-                            let v = try? child.resourceValues(forKeys: [.addedToDirectoryDateKey, .contentModificationDateKey])
-                            let d = v?.addedToDirectoryDate ?? v?.contentModificationDate ?? Date()
-                            if Date().timeIntervalSince(d) < Double(days) * 86_400 { continue }
-                        }
-                        let s = FS.size(of: child)
-                        if s > 0 {
-                            seen.insert(child.path)
-                            items.append(CleanItem(url: child, size: s, selected: t.preselected))
-                        }
-                    }
-                }
+                var items = t.collectItems(ignoredPaths: userIgnored, seen: &seen)
                 items.sort { $0.size > $1.size }
                 if !items.isEmpty {
                     cats.append(CleanCategory(id: t.id, name: t.name, icon: t.icon, detail: t.detail, permanent: t.permanent, items: items))

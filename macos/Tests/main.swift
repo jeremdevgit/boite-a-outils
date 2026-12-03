@@ -269,6 +269,61 @@ if createdAppsDir { try? FS.fm.removeItem(at: appsDir) }
 
 func Tweaks() -> [Tweak] { Tweak.all.map { var t = $0; t.enabled = t.readEnabled(); return t } }
 
+// MARK: - Nettoyage automatique et rapport de santé
+section("Nettoyage automatique")
+AutoClean.agentsDir = sandbox.appendingPathComponent("LaunchAgents")
+AutoClean.useLaunchctl = false
+AutoClean.logURL = sandbox.appendingPathComponent("auto/nettoyage-auto.log")
+check("désactivé par défaut (aucun agent)", AutoClean.installedFrequency == nil && !FS.exists(AutoClean.plistURL))
+for f in [AutoCleanFrequency.daily, .weekly, .monthly] {
+    check("agent \(f.rawValue) installé et relu", AutoClean.apply(f, executable: "/Applications/Boîte à outils.app/Contents/MacOS/BoiteAOutils") == nil && AutoClean.installedFrequency == f)
+}
+let agentPlist = NSDictionary(contentsOf: AutoClean.plistURL) as? [String: Any] ?? [:]
+check("agent : commande sans interface", (agentPlist["ProgramArguments"] as? [String])?.last == "--auto-clean")
+check("agent : au niveau utilisateur (ni UserName, pas de lancement à l'ouverture)", agentPlist["UserName"] == nil && agentPlist["RunAtLoad"] as? Bool == false)
+check("fréquences : jour/semaine/mois", AutoCleanFrequency.daily.calendar?["Day"] == nil && AutoCleanFrequency.weekly.calendar?["Weekday"] == 0 && AutoCleanFrequency.monthly.calendar?["Day"] == 1)
+check("désactivation : l'agent est retiré", AutoClean.apply(.off) == nil && !FS.exists(AutoClean.plistURL) && AutoClean.installedFrequency == nil)
+check("désactiver deux fois : sans erreur", AutoClean.apply(.off) == nil)
+let risky: Set<String> = ["trash", "ios", "mail", "installers", "downloads", "dev", "state"]
+check("catégories autorisées : toutes existantes", AutoClean.safeIDs.allSatisfy { id in CleanTarget.all.contains { $0.id == id } })
+check("catégories autorisées : aucune catégorie risquée", AutoClean.safeIDs.isDisjoint(with: risky))
+check("les cibles risquées sont filtrées", AutoClean.allowed(CleanTarget.all).allSatisfy { AutoClean.safeIDs.contains($0.id) } && AutoClean.allowed(CleanTarget.all).count == AutoClean.safeIDs.count)
+// exécution dans un bac à sable : catégories risquées intouchées, éléments récents ignorés
+let cacheRoot = sandbox.appendingPathComponent("cachesim"), trashRoot = sandbox.appendingPathComponent("trashsim")
+_ = write("cachesim/vieux/f.bin", random(2000)); let keep = write("trashsim/precieux/f.bin", random(2000))
+_ = write("cachesim/autre/f.bin", random(2000))
+let fakeTargets = [CleanTarget(id: "caches", name: "c", icon: "x", detail: "", roots: [cacheRoot.path], permanent: true, preselected: true),
+                   CleanTarget(id: "trash", name: "t", icon: "x", detail: "", roots: [trashRoot.path], permanent: true, preselected: true)]
+var removedURLs: [URL] = []
+check("exécution : éléments ajoutés il y a moins d'un jour ignorés", AutoClean.run(targets: fakeTargets, ignored: []) { removedURLs.append($0) }.first?.removed == 0 && removedURLs.isEmpty)
+let later = Date().addingTimeInterval(3 * 86_400)
+let outcomes = AutoClean.run(targets: fakeTargets, ignored: [], now: later) { removedURLs.append($0) }
+check("exécution : seule la catégorie sûre est traitée", outcomes.map(\.id) == ["caches"] && outcomes.first?.removed == 2, "\(outcomes)")
+check("exécution : la corbeille n'est jamais touchée", removedURLs.allSatisfy { !$0.path.hasPrefix(trashRoot.path) } && FS.exists(keep))
+check("exécution : erreurs comptées sans interrompre", AutoClean.run(targets: fakeTargets, ignored: [], now: later) { _ in throw CocoaError(.fileWriteNoPermission) }.first?.failed == 2)
+check("exécution : élément exclu par l'utilisateur respecté", AutoClean.run(targets: fakeTargets, ignored: Set(FS.children(cacheRoot).filter { $0.lastPathComponent == "vieux" }.map(\.path)), now: later) { _ in }.first?.removed == 1)
+check("exécution : dossier absent sans erreur", AutoClean.run(targets: [CleanTarget(id: "caches", name: "c", icon: "x", detail: "", roots: [sandbox.appendingPathComponent("nexistepas").path], permanent: true, preselected: true)], ignored: [], now: later) { _ in }.first == AutoClean.Outcome(id: "caches", freed: 0, removed: 0, failed: 0))
+AutoClean.appendLog(outcomes)
+AutoClean.appendLog([AutoClean.Outcome(id: "a\tb\nc", freed: 5, removed: 1, failed: 0)])
+check("journal : relu, plus récent d'abord, une ligne par entrée", AutoClean.recentLog().count == 2 && AutoClean.recentLog().first?.freed == 5)
+
+section("Rapport de santé")
+check("masquage : dossier personnel", HealthReport.redact("/Users/jerem/Library/x", user: "jerem", home: "/Users/jerem", computer: "") == "~/Library/x")
+check("masquage : nom seul, mot entier", HealthReport.redact("jerem et jeremy", user: "jerem", home: "/Users/jerem", computer: "") == "utilisateur et jeremy")
+check("masquage : entrées vides", HealthReport.redact("", user: "", home: "", computer: "") == "" && HealthReport.redact("abc", user: "a", home: "/", computer: "") == "abc")
+check("masquage : Unicode", HealthReport.redact("/Users/Zoé/é", user: "Zoé", home: "/Users/Zoé", computer: "") == "~/é")
+var rd = ReportData()
+rd.date = "2026-12-03"; rd.computer = "Mac-de-Bob"; rd.user = "bob"; rd.home = "/Users/bob"; rd.os = "macOS"; rd.chip = "<b>M9</b>"
+rd.startup = [(name: "app.\"x\"", enabled: true, program: "/Users/bob/app")]
+rd.sensors = [(group: "CPU", items: [(name: "Tp01", value: 45.55)])]
+let masked = HealthReport.html(rd, redact: true), plain = HealthReport.html(rd, redact: false)
+check("rapport : données personnelles masquées", !masked.contains("bob") && !masked.contains("Mac-de-Bob") && masked.contains("~/app"))
+check("rapport : données personnelles gardées si demandé", plain.contains("Mac-de-Bob") && plain.contains("/Users/bob/app"))
+check("rapport : HTML échappé", masked.contains("&lt;b&gt;M9") && !masked.contains("<b>M9"))
+check("rapport : autonome (aucun script ni ressource externe)", !masked.lowercased().contains("<script") && !masked.contains("src=") && !masked.contains("href="))
+check("rapport : vide sans erreur", HealthReport.html(ReportData(), redact: true).contains("</html>"))
+
+
 // MARK: - Bilan
 try? FS.fm.removeItem(at: sandbox)
 print("\n\(passed) réussis, \(failed) échoués")

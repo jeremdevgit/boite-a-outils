@@ -191,6 +191,15 @@ pub fn clean(ids: &[String], progress: impl Fn(&str)) -> Value {
     json!({ "results": results, "freed": total })
 }
 
+/// Catégories du nettoyage automatique : liste blanche de planner.rs, recoupée avec
+/// le niveau de risque et les droits requis déclarés ici (le plus restrictif l'emporte).
+pub fn auto_ids() -> Vec<String> {
+    CATS.iter()
+        .filter(|c| crate::planner::is_safe(c.id) && c.risk == "sur" && !c.admin && c.id != "recycle")
+        .map(|c| c.id.to_string())
+        .collect()
+}
+
 /// Anciennes versions d'applications installées par Squirrel (Discord, Teams
 /// classique, Slack, GitHub Desktop…) : dossiers app-x.y.z sauf le plus récent.
 pub fn old_versions() -> Vec<Value> {

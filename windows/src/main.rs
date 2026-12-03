@@ -25,6 +25,7 @@ mod search;
 mod disktree;
 mod install;
 mod install_security;
+mod planner;
 mod user_context;
 mod journal;
 mod langue;
@@ -105,6 +106,7 @@ fn asset(path: &str) -> Option<(&'static [u8], &'static str)> {
         "pro.js" => (include_bytes!("../ui/pro.js"), "text/javascript; charset=utf-8"),
         "disk.js" => (include_bytes!("../ui/disk.js"), "text/javascript; charset=utf-8"),
         "langue.js" => (include_bytes!("../ui/langue.js"), "text/javascript; charset=utf-8"),
+        "rapport.js" => (include_bytes!("../ui/rapport.js"), "text/javascript; charset=utf-8"),
         "textes-chargeur.js" => (include_bytes!("../ui/textes-chargeur.js"), "text/javascript; charset=utf-8"),
         // traductions : seule celle de la langue choisie est chargée
         "textes/en.js" => (include_bytes!("../ui/textes/en.js"), "text/javascript; charset=utf-8"),
@@ -187,6 +189,99 @@ fn dark_title_bar(hwnd: isize) {
     }
 }
 
+/// Journal du nettoyage automatique (un fichier texte dans le dossier de données de l'utilisateur).
+fn auto_log_path() -> PathBuf {
+    win::data_dir().join("nettoyage-auto.log")
+}
+
+/// Nettoyage sans interface : uniquement les catégories autorisées (planner::SAFE_CATS).
+fn auto_clean() -> i32 {
+    use std::io::Write;
+    let ids = clean::auto_ids();
+    let r = clean::clean(&ids, |_| {});
+    let date = win::local_stamp();
+    let lines: Vec<String> = r["results"]
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .map(|x| planner::log_line(&date, x["id"].as_str().unwrap_or(""), x["freed"].as_u64().unwrap_or(0), x["removed"].as_u64().unwrap_or(0), x["skipped"].as_u64().unwrap_or(0)))
+                .collect()
+        })
+        .unwrap_or_default();
+    let ok = std::fs::OpenOptions::new().create(true).append(true).open(auto_log_path()).and_then(|mut f| {
+        for l in &lines {
+            writeln!(f, "{l}")?;
+        }
+        Ok(())
+    });
+    if ok.is_ok() { 0 } else { 1 }
+}
+
+/// Exécute schtasks.exe (système, jamais via le PATH) sans fenêtre.
+fn schtasks(args: &[String]) -> Result<String, String> {
+    use std::os::windows::process::CommandExt;
+    let out = std::process::Command::new(win::system_tool("schtasks.exe"))
+        .args(args)
+        .creation_flags(win::NO_WINDOW)
+        .output()
+        .map_err(|e| e.to_string())?;
+    if out.status.success() {
+        Ok(String::from_utf8_lossy(&out.stdout).to_string())
+    } else {
+        Err(String::from_utf8_lossy(&out.stderr).trim().to_string())
+    }
+}
+
+fn plan_config_path() -> PathBuf {
+    win::data_dir().join("planificateur.json")
+}
+
+/// État du nettoyage automatique : la tâche planifiée fait foi, la fréquence vient du fichier de réglage.
+fn plan_get() -> Value {
+    let enabled = schtasks(&planner::query_args()).is_ok();
+    let freq = std::fs::read(plan_config_path())
+        .ok()
+        .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
+        .and_then(|v| v["freq"].as_str().and_then(planner::Freq::parse))
+        .filter(|_| enabled);
+    let log = std::fs::read_to_string(auto_log_path()).unwrap_or_default();
+    let cats: Vec<Value> = clean::CATS.iter().filter(|c| clean::auto_ids().iter().any(|i| i == c.id)).map(|c| json!({ "id": c.id, "label": c.label })).collect();
+    json!({ "enabled": enabled, "freq": freq.map(|f| f.id()), "cats": cats, "log": planner::tail(&log, 30) })
+}
+
+/// freq = "off" : retire la tâche ; sinon la crée (ou la remplace) au niveau utilisateur.
+fn plan_set(freq: &str) -> Result<Value, String> {
+    if freq == "off" {
+        if schtasks(&planner::query_args()).is_ok() {
+            schtasks(&planner::delete_args())?;
+        }
+        let _ = std::fs::remove_file(plan_config_path());
+        return Ok(plan_get());
+    }
+    let f = planner::Freq::parse(freq).ok_or("fréquence inconnue")?;
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let exe = exe.to_string_lossy().to_string();
+    if exe.contains('"') {
+        return Err("chemin de l'application invalide".into());
+    }
+    schtasks(&planner::create_args(f, &exe))?;
+    std::fs::write(plan_config_path(), json!({ "freq": f.id() }).to_string()).map_err(|e| e.to_string())?;
+    Ok(plan_get())
+}
+
+/// Enregistre le rapport dans Documents (nom fixé ici, jamais fourni par l'interface).
+fn report_save(html: &str) -> Result<Value, String> {
+    if html.len() > 4 << 20 {
+        return Err("rapport trop volumineux".into());
+    }
+    let dir = shell::known_folder(&windows::Win32::UI::Shell::FOLDERID_Documents).ok_or("dossier Documents introuvable")?;
+    let stamp: String = win::local_stamp().chars().map(|c| if c.is_ascii_digit() { c } else { '-' }).collect();
+    let path = dir.join(format!("Rapport-sante-{stamp}.html"));
+    std::fs::write(&path, html).map_err(|e| e.to_string())?;
+    win::open_as_user(&path.to_string_lossy());
+    Ok(json!({ "path": path.to_string_lossy() }))
+}
+
 fn main() {
     langue::depuis_windows();
     runtime::install_panic_message();
@@ -199,6 +294,10 @@ fn main() {
     // installateur (BoiteAOutils-Setup.exe) et maintenance (uninstall.exe) : même exécutable
     let has = |f: &str| args.iter().any(|a| a == f);
     let stem = std::env::current_exe().ok().and_then(|e| e.file_stem().map(|s| s.to_string_lossy().to_lowercase())).unwrap_or_default();
+    // nettoyage automatique lancé par la tâche planifiée : sans fenêtre, sans élévation
+    if has(planner::FLAG) {
+        std::process::exit(auto_clean());
+    }
     if has("--uninstall") {
         if setup::ensure_admin(&args) {
             std::process::exit(install::quiet_uninstall(has("--all")));
@@ -440,6 +539,9 @@ fn run(cmd: &str, a: &Value, cancel: &AtomicBool, progress: &(dyn Fn(Value) + Sy
             Ok(r)
         }
         "procs.list" => Ok(procs::list()),
+        "plan.get" => Ok(plan_get()),
+        "plan.set" => plan_set(a["freq"].as_str().unwrap_or("")),
+        "report.save" => report_save(a["html"].as_str().unwrap_or("")),
         "clean.analyze" => Ok(clean::analyze(win::is_elevated())),
         "clean.run" => {
             let ids: Vec<String> = a["ids"].as_array().map(|x| x.iter().filter_map(|i| i.as_str().map(String::from)).collect()).unwrap_or_default();

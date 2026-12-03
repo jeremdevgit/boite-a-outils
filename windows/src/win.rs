@@ -248,6 +248,15 @@ pub fn drives() -> Vec<(String, u64, u64)> {
     out
 }
 
+/// Date et heure locales : « 2026-12-03 14:05 ».
+pub fn local_stamp() -> String {
+    use windows_sys::Win32::Foundation::SYSTEMTIME;
+    use windows_sys::Win32::System::SystemInformation::GetLocalTime;
+    let mut t: SYSTEMTIME = unsafe { std::mem::zeroed() };
+    unsafe { GetLocalTime(&mut t) };
+    format!("{:04}-{:02}-{:02} {:02}:{:02}", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute)
+}
+
 pub fn uptime_secs() -> u64 {
     unsafe { windows_sys::Win32::System::SystemInformation::GetTickCount64() / 1000 }
 }
