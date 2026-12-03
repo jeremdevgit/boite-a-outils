@@ -4,11 +4,19 @@
 
 - Dépendances : cookie 0.18.3 (RUSTSEC-2026-0594), url 2.5.9, xxhash-rust 0.8.21, wry 0.58, tao 0.38, windows et windows-sys 0.101 ; `winres` (abandonné) remplacé par `winresource`.
 - macOS : `swift-tools-version` 6.0 avec vérification stricte de la concurrence.
+- Rapport de santé exportable (Windows et macOS) : un seul fichier HTML autonome (matériel, espace disque, démarrage, capteurs, date). Nom d'utilisateur, nom de l'ordinateur et chemins personnels masqués par défaut.
+- Nettoyage automatique planifié (quotidien, hebdomadaire, mensuel), désactivé par défaut : LaunchAgent utilisateur sur macOS, tâche planifiée utilisateur sans élévation sur Windows. Uniquement des catégories sûres (macOS : caches et journaux, envoyés à la Corbeille ; Windows : temporaires utilisateur, caches de navigateurs, d'applications et de Steam). Journal des opérations dans l'app.
+- Nettoyage automatique : macOS ne déplace vers la Corbeille que les fichiers modifiés depuis plus d'un jour (plus de dossiers de caches actifs entiers), journal « déplacé vers la Corbeille » ; Windows : suppression définitive, annoncée dans l'interface. Agent/tâche réécrits vers l'exécutable courant au lancement, activation refusée depuis App Translocation, avertissement si la cible a disparu ; la désinstallation Windows supprime la tâche planifiée.
+- Rapport : masquage insensible à la casse Unicode et du dossier de profil Windows ; erreurs et textes de la page Rapport traduits dans les 8 langues ; erreur claire si le chemin dépasse 261 caractères.
 
 ### English
 
 - Dependencies: cookie 0.18.3 (RUSTSEC-2026-0594), url 2.5.9, xxhash-rust 0.8.21, wry 0.58, tao 0.38, windows and windows-sys 0.101; abandoned `winres` replaced by `winresource`.
 - macOS: `swift-tools-version` 6.0 with strict concurrency checking.
+- Exportable health report (Windows and macOS): one self-contained HTML file (hardware, disk space, startup, sensors, date). User name, computer name and personal paths hidden by default.
+- Scheduled automatic cleaning (daily, weekly, monthly), off by default: per-user LaunchAgent on macOS, non-elevated per-user scheduled task on Windows. Safe categories only (macOS: caches and logs, moved to the Trash; Windows: user temp files, browser, app and Steam caches). Operation log shown in the app.
+- Automatic cleaning: macOS moves only files unmodified for over a day to the Trash (no more whole active cache folders), log says "moved to the Trash"; Windows: permanent deletion, stated in the interface. Agent/task rewritten to the current executable at launch, activation refused from App Translocation, warning when the target is gone; the Windows uninstaller removes the scheduled task.
+- Report: Unicode case-insensitive masking and masking of the Windows profile folder name; Report page texts and errors translated in 8 languages; clear error when the path exceeds 261 characters.
 
 ## Windows 2.3.2 · macOS 1.6.1 — 2026-11-08 — Sécurité
 

@@ -25,6 +25,7 @@ mod search;
 mod disktree;
 mod install;
 mod install_security;
+mod planner;
 mod user_context;
 mod journal;
 mod langue;
@@ -105,6 +106,7 @@ fn asset(path: &str) -> Option<(&'static [u8], &'static str)> {
         "pro.js" => (include_bytes!("../ui/pro.js"), "text/javascript; charset=utf-8"),
         "disk.js" => (include_bytes!("../ui/disk.js"), "text/javascript; charset=utf-8"),
         "langue.js" => (include_bytes!("../ui/langue.js"), "text/javascript; charset=utf-8"),
+        "rapport.js" => (include_bytes!("../ui/rapport.js"), "text/javascript; charset=utf-8"),
         "textes-chargeur.js" => (include_bytes!("../ui/textes-chargeur.js"), "text/javascript; charset=utf-8"),
         // traductions : seule celle de la langue choisie est chargée
         "textes/en.js" => (include_bytes!("../ui/textes/en.js"), "text/javascript; charset=utf-8"),
@@ -187,6 +189,115 @@ fn dark_title_bar(hwnd: isize) {
     }
 }
 
+/// Journal du nettoyage automatique (un fichier texte dans le dossier de données de l'utilisateur).
+fn auto_log_path() -> PathBuf {
+    win::data_dir().join("nettoyage-auto.log")
+}
+
+/// Nettoyage sans interface : uniquement les catégories autorisées (planner::SAFE_CATS).
+fn auto_clean() -> i32 {
+    use std::io::Write;
+    let ids = clean::auto_ids();
+    let r = clean::clean(&ids, |_| {});
+    let date = win::local_stamp();
+    let lines: Vec<String> = r["results"]
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .map(|x| planner::log_line(&date, x["id"].as_str().unwrap_or(""), x["freed"].as_u64().unwrap_or(0), x["removed"].as_u64().unwrap_or(0), x["skipped"].as_u64().unwrap_or(0)))
+                .collect()
+        })
+        .unwrap_or_default();
+    let ok = std::fs::OpenOptions::new().create(true).append(true).open(auto_log_path()).and_then(|mut f| {
+        for l in &lines {
+            writeln!(f, "{l}")?;
+        }
+        Ok(())
+    });
+    if ok.is_ok() { 0 } else { 1 }
+}
+
+/// Exécute schtasks.exe (système, jamais via le PATH) sans fenêtre.
+fn schtasks(args: &[String]) -> Result<String, String> {
+    use std::os::windows::process::CommandExt;
+    let out = std::process::Command::new(win::system_tool("schtasks.exe"))
+        .args(args)
+        .creation_flags(win::NO_WINDOW)
+        .output()
+        .map_err(|e| e.to_string())?;
+    if out.status.success() {
+        Ok(String::from_utf8_lossy(&out.stdout).to_string())
+    } else {
+        Err(String::from_utf8_lossy(&out.stderr).trim().to_string())
+    }
+}
+
+fn plan_config_path() -> PathBuf {
+    win::data_dir().join("planificateur.json")
+}
+
+/// Réglage enregistré : fréquence et exécutable ciblé par la tâche (le chemin est celui du moment de l'activation).
+fn plan_saved() -> (Option<planner::Freq>, Option<String>) {
+    let v = std::fs::read(plan_config_path()).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok());
+    let freq = v.as_ref().and_then(|v| v["freq"].as_str().and_then(planner::Freq::parse));
+    let exe = v.as_ref().and_then(|v| v["exe"].as_str().map(str::to_string));
+    (freq, exe)
+}
+
+/// État du nettoyage automatique : la tâche planifiée fait foi, la fréquence vient du fichier de réglage.
+/// `targetMissing` : l'exécutable visé par la tâche n'existe plus (application déplacée ou supprimée).
+fn plan_get() -> Value {
+    let enabled = schtasks(&planner::query_args()).is_ok();
+    let (freq, exe) = plan_saved();
+    let freq = freq.filter(|_| enabled);
+    let target_missing = enabled && exe.as_deref().is_some_and(|e| !std::path::Path::new(e).exists());
+    let log = std::fs::read_to_string(auto_log_path()).unwrap_or_default();
+    let cats: Vec<Value> = clean::CATS.iter().filter(|c| clean::auto_ids().iter().any(|i| i == c.id)).map(|c| json!({ "id": c.id, "label": c.label })).collect();
+    json!({ "enabled": enabled, "freq": freq.map(|f| f.id()), "targetMissing": target_missing, "cats": cats, "log": planner::tail(&log, 30) })
+}
+
+/// freq = "off" : retire la tâche ; sinon la crée (ou la remplace) au niveau utilisateur.
+/// Les erreurs sont des codes (planner::ERR_*) traduits par l'interface.
+fn plan_set(freq: &str) -> Result<Value, String> {
+    if freq == "off" {
+        if schtasks(&planner::query_args()).is_ok() {
+            schtasks(&planner::delete_args())?;
+        }
+        let _ = std::fs::remove_file(plan_config_path());
+        return Ok(plan_get());
+    }
+    let f = planner::Freq::parse(freq).ok_or(planner::ERR_FREQ)?;
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let exe = exe.to_string_lossy().to_string();
+    planner::validate_exe(&exe)?;
+    schtasks(&planner::create_args(f, &exe))?;
+    std::fs::write(plan_config_path(), json!({ "freq": f.id(), "exe": exe }).to_string()).map_err(|e| e.to_string())?;
+    Ok(plan_get())
+}
+
+/// Au lancement : si la tâche pointe ailleurs que vers l'exécutable courant, elle est réécrite vers lui.
+fn plan_repair() {
+    let (Some(freq), saved) = plan_saved() else { return };
+    let Ok(exe) = std::env::current_exe() else { return };
+    let exe = exe.to_string_lossy().to_string();
+    if planner::needs_rewrite(saved.as_deref(), &exe) && schtasks(&planner::query_args()).is_ok() {
+        let _ = plan_set(freq.id());
+    }
+}
+
+/// Enregistre le rapport dans Documents (nom fixé ici, jamais fourni par l'interface).
+fn report_save(html: &str) -> Result<Value, String> {
+    if html.len() > 4 << 20 {
+        return Err(planner::ERR_REPORT_SIZE.into());
+    }
+    let dir = shell::known_folder(&windows::Win32::UI::Shell::FOLDERID_Documents).ok_or(planner::ERR_DOCS)?;
+    let stamp: String = win::local_stamp().chars().map(|c| if c.is_ascii_digit() { c } else { '-' }).collect();
+    let path = dir.join(format!("Rapport-sante-{stamp}.html"));
+    std::fs::write(&path, html).map_err(|e| e.to_string())?;
+    win::open_as_user(&path.to_string_lossy());
+    Ok(json!({ "path": path.to_string_lossy() }))
+}
+
 fn main() {
     langue::depuis_windows();
     runtime::install_panic_message();
@@ -199,6 +310,10 @@ fn main() {
     // installateur (BoiteAOutils-Setup.exe) et maintenance (uninstall.exe) : même exécutable
     let has = |f: &str| args.iter().any(|a| a == f);
     let stem = std::env::current_exe().ok().and_then(|e| e.file_stem().map(|s| s.to_string_lossy().to_lowercase())).unwrap_or_default();
+    // nettoyage automatique lancé par la tâche planifiée : sans fenêtre, sans élévation
+    if has(planner::FLAG) {
+        std::process::exit(auto_clean());
+    }
     if has("--uninstall") {
         if setup::ensure_admin(&args) {
             std::process::exit(install::quiet_uninstall(has("--all")));
@@ -216,6 +331,8 @@ fn main() {
     if !win::is_elevated() && !testing() && !args.iter().any(|a| a == "--eleve" || a == "--limite") && win::relaunch_elevated() {
         return;
     }
+
+    plan_repair();
 
     if !runtime::ensure_webview2() {
         return;
@@ -440,6 +557,9 @@ fn run(cmd: &str, a: &Value, cancel: &AtomicBool, progress: &(dyn Fn(Value) + Sy
             Ok(r)
         }
         "procs.list" => Ok(procs::list()),
+        "plan.get" => Ok(plan_get()),
+        "plan.set" => plan_set(a["freq"].as_str().unwrap_or("")),
+        "report.save" => report_save(a["html"].as_str().unwrap_or("")),
         "clean.analyze" => Ok(clean::analyze(win::is_elevated())),
         "clean.run" => {
             let ids: Vec<String> = a["ids"].as_array().map(|x| x.iter().filter_map(|i| i.as_str().map(String::from)).collect()).unwrap_or_default();

@@ -36,6 +36,7 @@ Boîte à outils spiega ogni impostazione con parole semplici, non cambia nulla 
 | **Hardware** | CPU, RAM, GPU, stato SMART, schermi, cavi USB, driver, sensori, test di stabilità | Sensori, dischi, schermi, batteria, cavi e porte USB-C |
 | **Impostazioni** | Modifiche documentate e reversibili (giochi, energia, Esplora file, privacy, pubblicità) | Impostazioni nascoste, interruttori, finestre, appunti, rete |
 | **Riparazione** | Punti di ripristino, SFC/DISM, Sysinternals, app essenziali con winget | Manutenzione, aggiornamenti, sicurezza |
+| **Rapporto e pianificazione** | Rapporto HTML sullo stato di salute (dati personali nascosti per impostazione predefinita); pulizia automatica con un'attività pianificata dell'utente, disattivata per impostazione predefinita | Idem, con un LaunchAgent dell'utente; gli elementi vanno nel Cestino |
 
 <p><img src="captures/en/windows-nettoyage.png" alt="Pulizia" width="49%"> <img src="captures/en/windows-recherche.png" alt="Ricerca file" width="49%"></p>
 <p><img src="captures/en/macos-capteurs.png" alt="Sensori su macOS" width="49%"> <img src="captures/en/macos-interrupteurs-sombre.png" alt="Interruttori, modalità scura" width="49%"></p>

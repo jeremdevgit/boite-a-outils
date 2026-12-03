@@ -36,6 +36,7 @@ A Boîte à outils explica cada definição em palavras simples, não altera nad
 | **Hardware** | CPU, RAM, GPU, saúde SMART, ecrãs, cabos USB, controladores, sensores, testes de estabilidade | Sensores, discos, ecrãs, bateria, cabos e portas USB-C |
 | **Definições** | Ajustes documentados e reversíveis (jogos, energia, Explorador, privacidade, anúncios) | Definições ocultas, interruptores, janelas, área de transferência, rede |
 | **Reparação** | Pontos de restauro, SFC/DISM, Sysinternals, apps essenciais via winget | Manutenção, atualizações, segurança |
+| **Relatório e agendamento** | Relatório de saúde em HTML (dados pessoais ocultados por predefinição); limpeza automática com uma tarefa agendada do utilizador, desativada por predefinição | Igual, com um LaunchAgent do utilizador; os itens vão para o Lixo |
 
 <p><img src="captures/en/windows-nettoyage.png" alt="Limpeza" width="49%"> <img src="captures/en/windows-recherche.png" alt="Pesquisa de ficheiros" width="49%"></p>
 <p><img src="captures/en/macos-capteurs.png" alt="Sensores no macOS" width="49%"> <img src="captures/en/macos-interrupteurs-sombre.png" alt="Interruptores, modo escuro" width="49%"></p>

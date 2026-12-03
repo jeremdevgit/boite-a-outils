@@ -7,6 +7,15 @@ struct BoiteAOutilsApp: App {
     @AppStorage("menuBarMonitor") private var menuBarMonitor = true
     @StateObject private var monitor = SystemMonitor()
 
+    init() {
+        // Lancé par le LaunchAgent : nettoyage sans fenêtre, puis fin du processus.
+        if CommandLine.arguments.contains(AutoClean.flag) {
+            AutoClean.runHeadless()
+            exit(0)
+        }
+        AutoClean.repair()
+    }
+
     var body: some Scene {
         WindowGroup(id: "main") {
             ContentView()
@@ -63,6 +72,7 @@ enum Tool: String, CaseIterable, Identifiable, Hashable {
     case toggles, customize, windows, clipboard, network
     case battery, ports, sensors, disks, displays, security, utilities
     case myApps
+    case planner
 
     var id: String { rawValue }
 
@@ -98,6 +108,7 @@ enum Tool: String, CaseIterable, Identifiable, Hashable {
         case .security: String(localized: "Sécurité")
         case .utilities: String(localized: "Utilitaires")
         case .myApps: String(localized: "Mes logiciels")
+        case .planner: String(localized: "Rapport et planification")
         }
     }
 
@@ -133,6 +144,7 @@ enum Tool: String, CaseIterable, Identifiable, Hashable {
         case .security: "shield.lefthalf.filled"
         case .utilities: "hammer.fill"
         case .myApps: "square.grid.2x2.fill"
+        case .planner: "doc.text.magnifyingglass"
         }
     }
 
@@ -168,6 +180,7 @@ enum Tool: String, CaseIterable, Identifiable, Hashable {
         case .security: .red
         case .utilities: .brown
         case .myApps: .purple
+        case .planner: .teal
         }
     }
 }
@@ -191,6 +204,7 @@ struct ContentView: View {
     @StateObject private var tweaks = TweaksModel()
     @StateObject private var updates = UpdatesModel()
     @StateObject private var history = HistoryModel()
+    @StateObject private var planner = PlannerModel()
     @StateObject private var toggles = QuickTogglesModel()
     @StateObject private var customize = CustomizeModel()
     @StateObject private var network = NetworkModel()
@@ -217,7 +231,7 @@ struct ContentView: View {
                 Section("Performance") { row(.processes); row(.maintenance) }
                 Section("Personnalisation") { row(.toggles); row(.customize); row(.windows); row(.clipboard); row(.utilities) }
                 Section("Sécurité") { row(.security) }
-                Section("Système") { row(.tweaks); row(.network); row(.updates); row(.history) }
+                Section("Système") { row(.tweaks); row(.network); row(.updates); row(.planner); row(.history) }
                 Section("Par \(Author.name)") { row(.myApps) }
             }
             .navigationSplitViewColumnWidth(min: 200, ideal: 220)
@@ -257,6 +271,7 @@ struct ContentView: View {
         case .tweaks: TweaksView(model: tweaks)
         case .updates: UpdatesView(model: updates)
         case .history: HistoryView(model: history)
+        case .planner: PlannerView(model: planner, startup: startup)
         case .toggles: QuickTogglesView(model: toggles)
         case .customize: CustomizeView(model: customize)
         case .windows: WindowsView()

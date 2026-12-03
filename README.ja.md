@@ -36,6 +36,7 @@ Boîte à outils は各設定をわかりやすい言葉で説明し、同意な
 | **ハードウェア** | CPU、メモリ、GPU、SMART 状態、ディスプレイ、USB ケーブル、ドライバー、センサー、安定性テスト | センサー、ドライブ、ディスプレイ、バッテリー、USB-C ケーブルとポート |
 | **設定** | 説明付きで元に戻せる調整（ゲーム、電源、エクスプローラー、プライバシー、広告） | 隠し設定、スイッチ、ウインドウ、クリップボード、ネットワーク |
 | **修復** | 復元ポイント、SFC/DISM、Sysinternals、winget による定番アプリ | メンテナンス、アップデート、セキュリティ |
+| **レポートとスケジュール** | HTML ヘルスレポート（個人データは既定で非表示）。ユーザー単位のタスクスケジューラによる自動クリーンアップ（既定は無効） | 同様に、ユーザー単位の LaunchAgent を使用。項目はゴミ箱へ |
 
 <p><img src="captures/en/windows-nettoyage.png" alt="クリーンアップ" width="49%"> <img src="captures/en/windows-recherche.png" alt="ファイル検索" width="49%"></p>
 <p><img src="captures/en/macos-capteurs.png" alt="macOS のセンサー" width="49%"> <img src="captures/en/macos-interrupteurs-sombre.png" alt="スイッチ（ダークモード）" width="49%"></p>

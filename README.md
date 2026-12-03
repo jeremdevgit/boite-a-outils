@@ -36,6 +36,7 @@ Boîte à outils explains every setting in plain words, changes nothing without 
 | **Hardware** | CPU, RAM, GPU, SMART health, displays, USB cables, drivers, sensors, stability tests | Sensors, drives, displays, battery, USB-C cables and ports |
 | **Settings** | Documented, reversible tweaks (games, power, Explorer, privacy, ads) | Hidden settings, switches, window tiling, clipboard, network |
 | **Repair** | Restore points, SFC/DISM, Sysinternals, essential apps via winget | Maintenance, updates, security checks |
+| **Report & scheduling** | HTML health report (personal data hidden by default); automatic cleaning through a per-user scheduled task, off by default | Same, through a per-user LaunchAgent; items go to the Trash |
 
 <p><img src="captures/en/windows-nettoyage.png" alt="Cleanup" width="49%"> <img src="captures/en/windows-recherche.png" alt="File search" width="49%"></p>
 <p><img src="captures/en/macos-capteurs.png" alt="Sensors on macOS" width="49%"> <img src="captures/en/macos-interrupteurs-sombre.png" alt="Switches, dark mode" width="49%"></p>
