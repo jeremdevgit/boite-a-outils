@@ -36,7 +36,7 @@ Boîte à outils erklärt jede Einstellung in einfachen Worten, ändert nichts o
 | **Hardware** | CPU, RAM, GPU, SMART-Status, Bildschirme, USB-Kabel, Treiber, Sensoren, Stabilitätstests | Sensoren, Laufwerke, Bildschirme, Akku, USB-C-Kabel und -Anschlüsse |
 | **Einstellungen** | Dokumentierte, umkehrbare Optimierungen (Spiele, Energie, Explorer, Datenschutz, Werbung) | Versteckte Einstellungen, Schalter, Fenster, Zwischenablage, Netzwerk |
 | **Reparatur** | Wiederherstellungspunkte, SFC/DISM, Sysinternals, wichtige Apps per winget | Wartung, Updates, Sicherheit |
-| **Bericht und Zeitplan** | HTML-Zustandsbericht (persönliche Daten standardmäßig ausgeblendet); automatische Bereinigung über eine Benutzer-Aufgabe, standardmäßig aus | Ebenso, über einen Benutzer-LaunchAgent; Objekte landen im Papierkorb |
+| **Bericht und Zeitplan** | HTML-Zustandsbericht (persönliche Daten standardmäßig ausgeblendet); automatische Bereinigung über eine Benutzer-Aufgabe (Caches werden endgültig gelöscht, die Apps legen sie neu an), standardmäßig aus | Ebenso, über einen Benutzer-LaunchAgent; Dateien älter als ein Tag landen im Papierkorb; bei gelöschter App `~/Library/LaunchAgents/com.boiteaoutils.mac.autoclean.plist` entfernen |
 
 <p><img src="captures/en/windows-nettoyage.png" alt="Bereinigung" width="49%"> <img src="captures/en/windows-recherche.png" alt="Dateisuche" width="49%"></p>
 <p><img src="captures/en/macos-capteurs.png" alt="Sensoren unter macOS" width="49%"> <img src="captures/en/macos-interrupteurs-sombre.png" alt="Schalter, dunkler Modus" width="49%"></p>
