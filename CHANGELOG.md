@@ -1,6 +1,6 @@
 # Historique des versions
 
-## Non publié / Unreleased
+## Windows 2.4.0 · macOS 1.7.0 — 2026-12-03 — Rapport et nettoyage automatique
 
 - Dépendances : cookie 0.18.3 (RUSTSEC-2026-0594), url 2.5.9, xxhash-rust 0.8.21, wry 0.58, tao 0.38, windows et windows-sys 0.101 ; `winres` (abandonné) remplacé par `winresource`.
 - macOS : `swift-tools-version` 6.0 avec vérification stricte de la concurrence.
