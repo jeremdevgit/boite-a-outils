@@ -36,6 +36,7 @@ Boîte à outils explique chaque réglage avec des mots simples, ne change rien 
 | **Matériel** | Processeur, mémoire, cartes graphiques, santé SMART, écrans, câbles USB, pilotes, capteurs, tests de stabilité | Capteurs, disques, écrans, batterie, câbles et ports USB-C |
 | **Réglages** | Réglages documentés et réversibles (jeux, énergie, Explorateur, confidentialité, publicités) | Réglages cachés, interrupteurs, fenêtres, presse-papiers, réseau |
 | **Réparation** | Points de restauration, SFC/DISM, Sysinternals, logiciels essentiels via winget | Maintenance, mises à jour, sécurité |
+| **Rapport et planification** | Rapport de santé HTML (données personnelles masquées par défaut) ; nettoyage automatique par tâche planifiée utilisateur, désactivé par défaut | Idem, par LaunchAgent utilisateur ; éléments envoyés à la Corbeille |
 
 <p><img src="captures/windows-nettoyage.jpg" alt="Nettoyage" width="49%"> <img src="captures/en/windows-recherche.png" alt="Recherche de fichiers" width="49%"></p>
 <p><img src="captures/macos-capteurs.png" alt="Capteurs sous macOS" width="49%"> <img src="captures/macos-interrupteurs-sombre.png" alt="Interrupteurs, mode sombre" width="49%"></p>

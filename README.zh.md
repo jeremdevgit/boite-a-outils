@@ -36,6 +36,7 @@ Boîte à outils 用通俗的话解释每一项设置，未经你同意不做任
 | **硬件** | CPU、内存、显卡、SMART 健康、显示器、USB 线缆、驱动、传感器、稳定性测试 | 传感器、磁盘、显示器、电池、USB-C 线缆与端口 |
 | **设置** | 有文档说明、可还原的优化（游戏、电源、资源管理器、隐私、广告） | 隐藏设置、开关、窗口、剪贴板、网络 |
 | **修复** | 还原点、SFC/DISM、Sysinternals、通过 winget 安装常用软件 | 维护、更新、安全 |
+| **报告与计划** | HTML 健康报告（默认隐藏个人数据）；通过用户级计划任务自动清理，默认关闭 | 同样，通过用户级 LaunchAgent；项目会移到废纸篓 |
 
 <p><img src="captures/en/windows-nettoyage.png" alt="清理" width="49%"> <img src="captures/en/windows-recherche.png" alt="文件搜索" width="49%"></p>
 <p><img src="captures/en/macos-capteurs.png" alt="macOS 传感器" width="49%"> <img src="captures/en/macos-interrupteurs-sombre.png" alt="开关（深色模式）" width="49%"></p>
