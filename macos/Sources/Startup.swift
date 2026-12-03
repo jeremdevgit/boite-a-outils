@@ -36,7 +36,7 @@ struct LaunchItem: Identifiable {
     var isApple: Bool { label.hasPrefix("com.apple.") }
 }
 
-final class StartupModel: ObservableObject {
+final class StartupModel: ObservableObject, @unchecked Sendable {
     @Published var items: [LaunchItem] = []
     @Published var loginItems: [String] = []
     @Published var loginItemsLoaded = false

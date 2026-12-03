@@ -18,7 +18,7 @@ struct DNSPreset: Identifiable {
 }
 
 /// DNS, fichier hosts, adresses IP et test de débit (inspiré de SwitchHosts, des changeurs de DNS et de networkQuality).
-final class NetworkModel: ObservableObject {
+final class NetworkModel: ObservableObject, @unchecked Sendable {
     @Published var services: [String] = []
     @Published var service = ""
     @Published var dns: [String] = []

@@ -11,7 +11,7 @@ struct SearchResult: Identifiable {
 }
 
 /// Read-only, session-local metadata index. Symbolic links are never followed.
-final class FileSearchIndex {
+final class FileSearchIndex: @unchecked Sendable {
     private let lock = NSLock()
     private var entries: [SearchResult] = []
     private var generation = 0

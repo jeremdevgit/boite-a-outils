@@ -10,7 +10,7 @@ struct ProcInfo: Identifiable {
     let name: String
 }
 
-final class ProcessesModel: ObservableObject {
+final class ProcessesModel: ObservableObject, @unchecked Sendable {
     @Published var procs: [ProcInfo] = []
     @Published var sortByMemory = false { didSet { refresh() } }
     @Published var onlyMine = false { didSet { refresh() } }

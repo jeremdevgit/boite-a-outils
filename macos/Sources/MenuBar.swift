@@ -3,7 +3,7 @@ import SwiftUI
 import IOKit.ps
 
 /// Mesures légères pour la barre des menus (inspiré de Stats), lues directement via Mach/IOKit.
-final class SystemMonitor: ObservableObject {
+final class SystemMonitor: ObservableObject, @unchecked Sendable {
     @Published var cpu: Double = 0
     @Published var memUsed: Int64 = 0
     @Published var memTotal = Int64(ProcessInfo.processInfo.physicalMemory)
@@ -65,7 +65,7 @@ final class SystemMonitor: ObservableObject {
         }
         guard r == KERN_SUCCESS else { return memUsed }
         let pages = Int64(stats.active_count) + Int64(stats.wire_count) + Int64(stats.compressor_page_count)
-        return pages * Int64(vm_kernel_page_size)
+        return pages * Int64(getpagesize())
     }
 
     private func readNetwork() {

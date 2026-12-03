@@ -9,7 +9,7 @@ struct SpaceEntry: Identifiable {
 }
 
 /// Explorateur d'espace disque : taille de chaque dossier, navigation par clic.
-final class SpaceModel: ObservableObject {
+final class SpaceModel: ObservableObject, @unchecked Sendable {
     @Published var path: [URL] = [FS.home]
     @Published var entries: [SpaceEntry] = []
     @Published var pending = 0

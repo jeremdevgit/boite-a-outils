@@ -3,7 +3,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 /// Personnalisation de l'apparence et du comportement de macOS (inspiré de TinkerTool, OnyX, MacPilot).
-final class CustomizeModel: ObservableObject {
+final class CustomizeModel: ObservableObject, @unchecked Sendable {
     @Published var accent = -2                // -2 : multicolore
     @Published var style = 0                  // 0 clair, 1 sombre, 2 automatique
     @Published var wallpaper: URL?

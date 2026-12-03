@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later — Copyright (C) 2026 jeremdevgit — voir LICENSE
 import SwiftUI
 
-final class LargeFilesModel: ObservableObject {
+final class LargeFilesModel: ObservableObject, @unchecked Sendable {
     @Published var root = FS.home
     @Published var minMB = 100
     @Published var olderThanMonths = 0

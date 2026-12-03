@@ -2,7 +2,7 @@
 import SwiftUI
 import AppKit
 
-final class FileSearchModel: ObservableObject {
+final class FileSearchModel: ObservableObject, @unchecked Sendable {
     @Published var root = FS.home
     @Published var query = ""
     @Published var kind = ""

@@ -9,8 +9,8 @@ struct ClipItem: Identifiable, Codable, Equatable {
 }
 
 /// Historique du presse-papiers (inspiré de Maccy). Texte uniquement, en mémoire ; seuls les éléments épinglés sont conservés.
-final class ClipboardHistory: ObservableObject {
-    static let shared = ClipboardHistory()
+final class ClipboardHistory: ObservableObject, @unchecked Sendable {
+    nonisolated(unsafe) static let shared = ClipboardHistory()
     static let maxItems = 60
     /// Types posés par les gestionnaires de mots de passe : jamais enregistrés.
     private static let ignoredTypes: Set<String> = ["org.nspasteboard.ConcealedType", "org.nspasteboard.TransientType",

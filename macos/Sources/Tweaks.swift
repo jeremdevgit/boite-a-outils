@@ -99,7 +99,7 @@ struct HiddenUtility: Identifiable {
     }
 }
 
-final class TweaksModel: ObservableObject {
+final class TweaksModel: ObservableObject, @unchecked Sendable {
     @Published var tweaks = Tweak.all
     @Published var screenshotFolder = ""
     @Published var loaded = false

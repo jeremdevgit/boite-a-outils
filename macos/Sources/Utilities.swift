@@ -5,7 +5,7 @@ import UniformTypeIdentifiers
 import CryptoKit
 
 /// Petits outils : texte depuis une capture (façon Shottr), pipette, archives (façon Keka), empreintes.
-final class UtilitiesModel: ObservableObject {
+final class UtilitiesModel: ObservableObject, @unchecked Sendable {
     @Published var ocrText = ""
     @Published var ocrBusy = false
     @Published var color: NSColor?

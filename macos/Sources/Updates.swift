@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later — Copyright (C) 2026 jeremdevgit — voir LICENSE
 import SwiftUI
 
-final class UpdatesModel: ObservableObject {
+final class UpdatesModel: ObservableObject, @unchecked Sendable {
     @Published var systemUpdates: [String] = []
     @Published var checking = false
     @Published var checked = false

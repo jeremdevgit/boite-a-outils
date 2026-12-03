@@ -22,7 +22,7 @@ struct CleanCategory: Identifiable {
     var selectedTotal: Int64 { items.filter(\.selected).reduce(0) { $0 + $1.size } }
 }
 
-struct CleanTarget {
+struct CleanTarget: @unchecked Sendable {
     let id: String
     let name: String
     let icon: String
@@ -35,7 +35,7 @@ struct CleanTarget {
     var excluded: Set<String> = []
     var matcher: ((URL) -> Bool)? = nil
 
-    static let all: [CleanTarget] = [
+    nonisolated(unsafe) static let all: [CleanTarget] = [
         CleanTarget(id: "caches", name: String(localized: "Caches des applications"), icon: "archivebox.fill",
                     detail: String(localized: "Fichiers temporaires que les apps recréent automatiquement."),
                     roots: ["Library/Caches"], permanent: true, preselected: true,
@@ -73,7 +73,7 @@ struct CleanTarget {
     ]
 }
 
-final class CleanerModel: ObservableObject {
+final class CleanerModel: ObservableObject, @unchecked Sendable {
     @Published var categories: [CleanCategory] = []
     @Published var scanning = false
     @Published var cleaning = false

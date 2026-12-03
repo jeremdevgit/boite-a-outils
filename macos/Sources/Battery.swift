@@ -79,7 +79,7 @@ struct BatteryDetails {
 }
 
 /// Batterie détaillée (inspiré de coconutBattery, AirBattery et AlDente).
-final class BatteryModel: ObservableObject {
+final class BatteryModel: ObservableObject, @unchecked Sendable {
     @Published var details: BatteryDetails?
     @Published var history: [BatterySnapshot] = []
     @Published var bluetooth: [BluetoothBattery] = []

@@ -114,8 +114,8 @@ enum Persistence {
 
 // MARK: - Surveillance (inspiré de BlockBlock et OverSight)
 
-final class SecurityMonitor: ObservableObject {
-    static let shared = SecurityMonitor()
+final class SecurityMonitor: ObservableObject, @unchecked Sendable {
+    nonisolated(unsafe) static let shared = SecurityMonitor()
 
     struct Event: Identifiable { let id = UUID(); let date = Date(); let icon: String; let text: String; let path: String? }
 
@@ -257,7 +257,7 @@ struct NetConnection: Identifiable {
 
 // MARK: - Modèle et vue
 
-final class SecurityModel: ObservableObject {
+final class SecurityModel: ObservableObject, @unchecked Sendable {
     @Published var items: [PersistentItem] = []
     @Published var scanning = false
     @Published var connections: [NetConnection] = []

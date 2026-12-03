@@ -50,7 +50,7 @@ enum Shell {
 // MARK: - Fichiers
 
 enum FS {
-    static let fm = FileManager.default
+    nonisolated(unsafe) static let fm = FileManager.default
     static let home = fm.homeDirectoryForCurrentUser
 
     static func children(_ url: URL) -> [URL] {
@@ -311,7 +311,7 @@ struct Local<T>: DynamicProperty {
 // MARK: - Historique des suppressions
 
 enum History {
-    static var url = FS.home.appendingPathComponent("Library/Logs/BoiteAOutils/historique.log")
+    nonisolated(unsafe) static var url = FS.home.appendingPathComponent("Library/Logs/BoiteAOutils/historique.log")
     private static let queue = DispatchQueue(label: "history")
     private static let formatter: DateFormatter = {
         let f = DateFormatter()

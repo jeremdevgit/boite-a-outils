@@ -4,8 +4,8 @@ import Carbon
 import ApplicationServices
 
 /// Rangement des fenêtres au clavier (inspiré de Rectangle). Raccourcis globaux ⌃⌥ + touche.
-final class WindowSnapper: ObservableObject {
-    static let shared = WindowSnapper()
+final class WindowSnapper: ObservableObject, @unchecked Sendable {
+    nonisolated(unsafe) static let shared = WindowSnapper()
 
     enum Action: Int, CaseIterable {
         case left, right, top, bottom, maximize, center, topLeft, topRight, bottomLeft, bottomRight
@@ -97,7 +97,7 @@ final class WindowSnapper: ObservableObject {
     }
 
     func requestAccess() {
-        let opts = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
+        let opts = ["AXTrustedCheckOptionPrompt": true] as CFDictionary
         trusted = AXIsProcessTrustedWithOptions(opts)
     }
 

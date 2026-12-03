@@ -18,7 +18,7 @@ struct Leftover: Identifiable {
     var selected = true
 }
 
-final class UninstallerModel: ObservableObject {
+final class UninstallerModel: ObservableObject, @unchecked Sendable {
     @Published var apps: [AppEntry] = []
     @Published var loading = false
     @Published var selectedID: String? { didSet { findLeftovers() } }
