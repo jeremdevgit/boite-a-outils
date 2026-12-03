@@ -40,7 +40,7 @@ enum Langue {
 }
 
 /// Sélecteur de langue des Options (sans @State : les macros SwiftUI ne sont pas disponibles avec les seuls outils en ligne de commande).
-final class LangueChoix: ObservableObject {
+final class LangueChoix: ObservableObject, @unchecked Sendable {
     @Published var code = Langue.choixEnregistre { didSet { Langue.enregistrer(code); changee = true } }
     @Published var changee = false
 }

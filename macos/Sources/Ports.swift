@@ -97,7 +97,7 @@ struct USBDeviceInfo: Identifiable {
     let slow: Bool
 }
 
-final class PortsModel: ObservableObject {
+final class PortsModel: ObservableObject, @unchecked Sendable {
     @Published var ports: [USBCPort] = []
     @Published var usb: [USBDeviceInfo] = []
     @Published var thunderbolt: [String] = []

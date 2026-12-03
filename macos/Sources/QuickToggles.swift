@@ -36,8 +36,8 @@ enum Mac {
 
 // MARK: - Garder éveillé (inspiré d'Amphetamine / KeepingYouAwake)
 
-final class KeepAwake: ObservableObject {
-    static let shared = KeepAwake()
+final class KeepAwake: ObservableObject, @unchecked Sendable {
+    nonisolated(unsafe) static let shared = KeepAwake()
     @Published private(set) var active = false
     @Published private(set) var until: Date?
     @Published var allowDisplaySleep = false
@@ -78,7 +78,7 @@ final class KeepAwake: ObservableObject {
 
 // MARK: - Interrupteurs (inspiré de One Switch / Switch Manager)
 
-struct QuickToggle: Identifiable {
+struct QuickToggle: Identifiable, @unchecked Sendable {
     let id: String
     let title: String
     let icon: String
@@ -87,7 +87,7 @@ struct QuickToggle: Identifiable {
     let write: (Bool) -> Void
 }
 
-final class QuickTogglesModel: ObservableObject {
+final class QuickTogglesModel: ObservableObject, @unchecked Sendable {
     @Published var states: [String: Bool] = [:]
     @Published var busy: Set<String> = []
     @Published var message: String?

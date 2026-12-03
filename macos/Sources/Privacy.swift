@@ -13,7 +13,7 @@ struct PrivacyItem: Identifiable {
 }
 
 /// Traces de navigation et d'activité (inspiré de CCleaner / CleanMyMac « Confidentialité »).
-final class PrivacyModel: ObservableObject {
+final class PrivacyModel: ObservableObject, @unchecked Sendable {
     @Published var items: [PrivacyItem] = []
     @Published var scanning = false
     @Published var scannedOnce = false

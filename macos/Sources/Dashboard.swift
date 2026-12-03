@@ -109,7 +109,7 @@ struct SystemInfo {
     }
 }
 
-final class DashboardModel: ObservableObject {
+final class DashboardModel: ObservableObject, @unchecked Sendable {
     @Published var info = SystemInfo()
     @Published var loading = false
     @Published var loaded = false

@@ -102,8 +102,8 @@ enum PermKind: String, CaseIterable, Identifiable {
 }
 
 /// Vérifie et demande les autorisations macOS (TCC) de l'application.
-final class PermissionCenter: ObservableObject {
-    static let shared = PermissionCenter()
+final class PermissionCenter: ObservableObject, @unchecked Sendable {
+    nonisolated(unsafe) static let shared = PermissionCenter()
     static let bundleID = Bundle.main.bundleIdentifier ?? "com.boiteaoutils.mac"
 
     @Published var states: [PermKind: PermState] = [:]
@@ -233,7 +233,7 @@ final class PermissionCenter: ObservableObject {
             // Fenêtre Finder avec l'app sélectionnée, prête à être glissée dans la liste.
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { FS.reveal([Bundle.main.bundleURL]) }
         case .accessibility:
-            let opts = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
+            let opts = ["AXTrustedCheckOptionPrompt": true] as CFDictionary
             _ = AXIsProcessTrustedWithOptions(opts)
         case .finder, .systemEvents:
             let id = kind == .finder ? "com.apple.finder" : "com.apple.systemevents"

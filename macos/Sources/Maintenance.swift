@@ -63,7 +63,7 @@ struct LogLine: Identifiable {
     enum Kind { case title, output, success, error }
 }
 
-final class MaintenanceModel: ObservableObject {
+final class MaintenanceModel: ObservableObject, @unchecked Sendable {
     @Published var tasks = MaintTask.all
     @Published var log: [LogLine] = []
     @Published var running: Set<String> = []

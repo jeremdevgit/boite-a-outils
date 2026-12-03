@@ -8,7 +8,7 @@ struct HistoryEntry: Identifiable {
     let path: String
 }
 
-final class HistoryModel: ObservableObject {
+final class HistoryModel: ObservableObject, @unchecked Sendable {
     @Published var entries: [HistoryEntry] = []
     @Published var filter = ""
 

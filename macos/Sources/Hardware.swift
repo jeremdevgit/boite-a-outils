@@ -12,7 +12,7 @@ enum GPU {
     }
 }
 
-final class SensorsModel: ObservableObject {
+final class SensorsModel: ObservableObject, @unchecked Sendable {
     @Published var readings: [SensorReading] = []
     @Published var fans: [Sensors.Fan] = []
     @Published var power = Sensors.Power()
@@ -139,7 +139,7 @@ struct VolumeInfo: Identifiable {
     let writable: Bool
 }
 
-final class DisksModel: ObservableObject {
+final class DisksModel: ObservableObject, @unchecked Sendable {
     @Published var disks: [PhysicalDisk] = []
     @Published var volumes: [VolumeInfo] = []
     @Published var testVolume: URL?
@@ -365,7 +365,7 @@ struct DisplayInfo: Identifiable {
     }
 }
 
-final class DisplaysModel: ObservableObject {
+final class DisplaysModel: ObservableObject, @unchecked Sendable {
     @Published var displays: [DisplayInfo] = []
     @Published var gpu = ""
     @Published var pendingRevert: (CGDirectDisplayID, CGDisplayMode)?

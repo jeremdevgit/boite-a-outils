@@ -1,5 +1,15 @@
 # Historique des versions
 
+## Non publié / Unreleased
+
+- Dépendances : cookie 0.18.3 (RUSTSEC-2026-0594), url 2.5.9, xxhash-rust 0.8.21, wry 0.58, tao 0.38, windows et windows-sys 0.101 ; `winres` (abandonné) remplacé par `winresource`.
+- macOS : `swift-tools-version` 6.0 avec vérification stricte de la concurrence.
+
+### English
+
+- Dependencies: cookie 0.18.3 (RUSTSEC-2026-0594), url 2.5.9, xxhash-rust 0.8.21, wry 0.58, tao 0.38, windows and windows-sys 0.101; abandoned `winres` replaced by `winresource`.
+- macOS: `swift-tools-version` 6.0 with strict concurrency checking.
+
 ## Windows 2.3.2 · macOS 1.6.1 — 2026-11-08 — Sécurité
 
 - Windows : composants de chemin de sauvegarde contraints et identifiants winget validés avant toute création de dossier.

@@ -40,7 +40,7 @@ struct DevArtifact: Identifiable {
 }
 
 /// Dépendances et fichiers de compilation régénérables (inspiré de « mo purge »).
-final class DevPurgeModel: ObservableObject {
+final class DevPurgeModel: ObservableObject, @unchecked Sendable {
     @Published var root = FS.home
     @Published var items: [DevArtifact] = []
     @Published var scanning = false

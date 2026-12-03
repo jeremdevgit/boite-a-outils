@@ -9,7 +9,7 @@ struct DupGroup: Identifiable {
     var wasted: Int64 { size * Int64(max(files.count - 1, 0)) }
 }
 
-final class DuplicatesModel: ObservableObject {
+final class DuplicatesModel: ObservableObject, @unchecked Sendable {
     @Published var root = FS.home
     @Published var minKB = 1_000
     @Published var groups: [DupGroup] = []

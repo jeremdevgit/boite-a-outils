@@ -51,7 +51,7 @@ struct SMCValue {
 }
 
 final class SMC {
-    static let shared = SMC()
+    nonisolated(unsafe) static let shared = SMC()
     private var connection: io_connect_t = 0
     private let lock = NSLock()
 

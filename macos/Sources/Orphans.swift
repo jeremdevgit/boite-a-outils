@@ -12,7 +12,7 @@ struct OrphanItem: Identifiable {
 }
 
 /// Restes d'applications déjà supprimées (inspiré de Pearcleaner).
-final class OrphansModel: ObservableObject {
+final class OrphansModel: ObservableObject, @unchecked Sendable {
     @Published var items: [OrphanItem] = []
     @Published var scanning = false
     @Published var scannedOnce = false

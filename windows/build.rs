@@ -10,7 +10,7 @@ fn main() {
     let ico = out.join("boite.ico");
     std::fs::write(&ico, ico_bytes(&[16, 20, 24, 32, 48, 64, 256])).unwrap();
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
-        let mut res = winres::WindowsResource::new();
+        let mut res = winresource::WindowsResource::new();
         res.set_icon(ico.to_str().unwrap());
         res.set("ProductName", "Boîte à outils");
         res.set("FileDescription", "Boîte à outils - entretien de Windows");
