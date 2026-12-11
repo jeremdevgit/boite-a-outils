@@ -6,6 +6,8 @@ struct BoiteAOutilsApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var delegate
     @AppStorage("menuBarMonitor") private var menuBarMonitor = true
     @StateObject private var monitor = SystemMonitor()
+    /// Created at launch so Sparkle's scheduled checks start with the app.
+    private let updater = Updater.shared
 
     init() {
         // Lancé par le LaunchAgent : nettoyage sans fenêtre, puis fin du processus.
@@ -25,6 +27,7 @@ struct BoiteAOutilsApp: App {
             CommandGroup(replacing: .newItem) {}
             CommandGroup(replacing: .appInfo) {
                 Button("À propos de Boîte à outils") { AppDelegate.showAbout() }
+                CheckForUpdatesCommand()
             }
         }
 

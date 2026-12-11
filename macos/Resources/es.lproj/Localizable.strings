@@ -944,3 +944,7 @@
 "Le programme planifié est introuvable : réactivez le nettoyage automatique depuis cette application." = "No se encuentra el programa programado: vuelva a activar la limpieza automática desde esta app.";
 "Seuls les fichiers modifiés depuis plus d'un jour sont placés dans la Corbeille : ils restent récupérables." = "Solo se mueven a la Papelera los archivos no modificados desde hace más de un día: se pueden recuperar.";
 "%@ déplacés vers la Corbeille" = "%@ movidos a la Papelera";
+"Rechercher les mises à jour…" = "Buscar actualizaciones…";
+"Rechercher les mises à jour automatiquement" = "Buscar actualizaciones automáticamente";
+"Rechercher maintenant" = "Buscar ahora";
+"Seule connexion ajoutée : github.com. La mise à jour est vérifiée par signature avant installation." = "Única conexión añadida: github.com. La firma de la actualización se verifica antes de instalarla.";

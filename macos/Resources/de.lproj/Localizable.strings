@@ -944,3 +944,7 @@
 "Le programme planifié est introuvable : réactivez le nettoyage automatique depuis cette application." = "Das geplante Programm wurde nicht gefunden: Aktivieren Sie die automatische Bereinigung in dieser App erneut.";
 "Seuls les fichiers modifiés depuis plus d'un jour sont placés dans la Corbeille : ils restent récupérables." = "Nur Dateien, die seit mehr als einem Tag nicht geändert wurden, werden in den Papierkorb gelegt: Sie lassen sich wiederherstellen.";
 "%@ déplacés vers la Corbeille" = "%@ in den Papierkorb verschoben";
+"Rechercher les mises à jour…" = "Nach Updates suchen …";
+"Rechercher les mises à jour automatiquement" = "Automatisch nach Updates suchen";
+"Rechercher maintenant" = "Jetzt suchen";
+"Seule connexion ajoutée : github.com. La mise à jour est vérifiée par signature avant installation." = "Einzige neue Verbindung: github.com. Die Signatur des Updates wird vor der Installation geprüft.";
