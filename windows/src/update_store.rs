@@ -21,6 +21,7 @@ pub fn open_verified_with(
     sig_file: &[u8],
     expected_len: u64,
     public_key_b64: &str,
+    version: &str,
 ) -> Result<File, String> {
     let parent = exe.parent().ok_or(ERR_UNTRUSTED)?;
     if !crate::install_security::trusted(parent) {
