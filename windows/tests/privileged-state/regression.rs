@@ -354,9 +354,15 @@ mod update_store_tests {
     fn unprotected_folder_and_junction_refused_even_with_valid_signature() {
         let data = b"installateur de test".to_vec();
         let (pk, sig) = signed(&data);
-        // dossier de l'utilisateur : modifiable hors administrateurs de confiance
-        let user = std::env::temp_dir().join(unique());
+        // dossier modifiable par tout le monde (comme un dossier de l'utilisateur), sous la racine connue de Windows
+        let user = program_files().join(unique());
         std::fs::create_dir(&user).unwrap();
+        assert!(std::process::Command::new(win::system_tool("icacls.exe"))
+            .arg(&user)
+            .args(["/grant", "*S-1-1-0:(OI)(CI)M", "/Q"])
+            .status()
+            .unwrap()
+            .success());
         let exe = user.join("BoiteAOutils-Setup.exe");
         std::fs::write(&exe, &data).unwrap();
         assert_eq!(open_verified_with(&exe, &sig, data.len() as u64, &pk).unwrap_err(), ERR_UNTRUSTED);
