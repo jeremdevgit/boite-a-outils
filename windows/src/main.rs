@@ -11,9 +11,11 @@
 mod backup;
 mod backup_paths;
 mod clean;
+mod disk_history;
 mod display;
 mod usb;
 mod winget;
+mod winget_table;
 mod hwinfo;
 mod pawnio;
 mod sensors;
@@ -62,6 +64,9 @@ enum UserEvent {
 }
 
 static PROXY: OnceLock<Mutex<EventLoopProxy<UserEvent>>> = OnceLock::new();
+/// Démarrage mesuré : début de main(), puis durée jusqu'à la fenêtre prête (affichée dans Application).
+static START: OnceLock<std::time::Instant> = OnceLock::new();
+static READY_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 static CANCEL: OnceLock<Mutex<HashMap<u64, Arc<AtomicBool>>>> = OnceLock::new();
 
 fn post(e: UserEvent) {
@@ -109,6 +114,8 @@ fn asset(path: &str) -> Option<(&'static [u8], &'static str)> {
         "pro.js" => (include_bytes!("../ui/pro.js"), "text/javascript; charset=utf-8"),
         "disk.js" => (include_bytes!("../ui/disk.js"), "text/javascript; charset=utf-8"),
         "appli.js" => (include_bytes!("../ui/appli.js"), "text/javascript; charset=utf-8"),
+        "pure.js" => (include_bytes!("../ui/pure.js"), "text/javascript; charset=utf-8"),
+        "virt.js" => (include_bytes!("../ui/virt.js"), "text/javascript; charset=utf-8"),
         "theme.js" => (include_bytes!("../ui/theme.js"), "text/javascript; charset=utf-8"),
         "maj.js" => (include_bytes!("../ui/maj.js"), "text/javascript; charset=utf-8"),
         "langue.js" => (include_bytes!("../ui/langue.js"), "text/javascript; charset=utf-8"),
@@ -310,6 +317,7 @@ fn report_save(html: &str) -> Result<Value, String> {
 }
 
 fn main() {
+    let _ = START.set(std::time::Instant::now());
     langue::depuis_windows();
     runtime::install_panic_message();
     let args: Vec<String> = std::env::args().collect();
@@ -343,7 +351,9 @@ fn main() {
         return;
     }
 
-    plan_repair();
+    // tâches de fond : ni la tâche planifiée ni l'historique ne retardent l'ouverture de la fenêtre
+    std::thread::spawn(plan_repair);
+    std::thread::spawn(disk_history::record_now);
 
     if !runtime::ensure_webview2() {
         return;
@@ -418,6 +428,7 @@ fn main() {
                 let Ok(v) = serde_json::from_str::<Value>(&msg) else { return };
                 if v["cmd"] == "ready" && !shown {
                     shown = true;
+                    READY_MS.store(START.get().map_or(0, |t| t.elapsed().as_millis() as u64), Ordering::Relaxed);
                     #[cfg(feature = "test-hooks")]
                     if let Some(geo) = std::env::var("BAO_SHOW_AT").ok().filter(|_| testing()) {
                         let n: Vec<f64> = geo.split(',').filter_map(|x| x.parse().ok()).collect();
@@ -549,6 +560,7 @@ fn run(cmd: &str, a: &Value, cancel: &AtomicBool, progress: &(dyn Fn(Value) + Sy
             let (total, avail) = win::memory();
             Ok(json!({
                 "elevated": win::is_elevated(),
+                "startMs": READY_MS.load(Ordering::Relaxed),
                 "version": env!("CARGO_PKG_VERSION"),
                 "memory": { "total": total, "available": avail },
                 "drives": win::drives().into_iter().map(|(d, t, f)| json!({ "drive": d, "total": t, "free": f })).collect::<Vec<_>>(),
@@ -572,6 +584,7 @@ fn run(cmd: &str, a: &Value, cancel: &AtomicBool, progress: &(dyn Fn(Value) + Sy
             Ok(r)
         }
         // mise à jour signée : la vérification ne touche pas au disque ; l'installation n'utilise que la version trouvée
+        "disk.history" => Ok(disk_history::report()),
         "update.check" => update::check(),
         "update.outcome" => Ok(update::outcome()),
         "update.install" => {
@@ -848,6 +861,15 @@ fn run(cmd: &str, a: &Value, cancel: &AtomicBool, progress: &(dyn Fn(Value) + Sy
             if r["ok"] == true {
                 journal::add(&format!("Installé : {}", a["name"].as_str().unwrap_or(id)), "", "", Value::Null);
             }
+            Ok(r)
+        }
+        // mises à jour disponibles (lecture), puis une par une avec inscription dans l'Historique
+        "winget.upgrades" => winget::upgrades(),
+        "winget.upgrade" => {
+            let id = a["id"].as_str().unwrap_or("");
+            let r = winget::upgrade(id, cancel, &|l| progress(json!({ "line": l })))?;
+            let name = a["name"].as_str().unwrap_or(id);
+            journal::add(&format!("Logiciel mis à jour : {name}"), r["message"].as_str().unwrap_or(""), "", Value::Null);
             Ok(r)
         }
         "winget.upgradeAll" => {

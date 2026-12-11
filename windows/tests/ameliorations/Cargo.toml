@@ -1,0 +1,9 @@
+[package]
+name = "ameliorations-tests"
+version = "0.1.0"
+edition = "2021"
+[lib]
+name = "ameliorations"
+path = "lib.rs"
+[dependencies]
+serde_json = "1"

@@ -3,6 +3,7 @@
 //! des installateurs. Lancé sans shell, l'identifiant du paquet est validé.
 
 use crate::win::NO_WINDOW;
+use crate::winget_table::{parse_table, version_ok};
 use serde_json::{json, Value};
 use std::io::Read;
 use std::os::windows::process::CommandExt;
@@ -59,65 +60,6 @@ pub fn valid_id(id: &str) -> bool {
         && id
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || "._+-".contains(c))
-}
-
-/// Tableau de `winget list` : colonnes repérées par la position des titres.
-fn parse_table(text: &str) -> Vec<Value> {
-    let lines: Vec<&str> = text.split(['\n', '\r']).collect();
-    let Some(sep) = lines
-        .iter()
-        .position(|l| l.len() > 20 && l.trim().chars().all(|c| c == '-'))
-    else {
-        return vec![];
-    };
-    let head: Vec<char> = lines[..sep]
-        .iter()
-        .rev()
-        .find(|l| !l.trim().is_empty())
-        .unwrap_or(&"")
-        .chars()
-        .collect();
-    let mut cols = Vec::new();
-    for i in 0..head.len() {
-        if head[i] != ' '
-            && (i == 0 || (head[i - 1] == ' ' && (i < 2 || head[i - 2] == ' ' || cols.is_empty())))
-        {
-            cols.push(i);
-        }
-    }
-    // Nom, ID, Version, [Disponible], [Source]
-    if cols.len() < 3 {
-        return vec![];
-    }
-    let mut out = Vec::new();
-    for l in &lines[sep + 1..] {
-        let ch: Vec<char> = l.chars().collect();
-        if ch.len() <= cols[1] {
-            continue;
-        }
-        let cell = |i: usize| -> String {
-            let (a, b) = (cols[i], cols.get(i + 1).copied().unwrap_or(ch.len()));
-            ch[a.min(ch.len())..b.min(ch.len())]
-                .iter()
-                .collect::<String>()
-                .trim()
-                .to_string()
-        };
-        let name = cell(0);
-        let id = cell(1);
-        if name.is_empty()
-            || id.contains(' ') && !id.starts_with("ARP\\") && !id.starts_with("MSIX\\")
-        {
-            continue;
-        }
-        let (avail, source) = match cols.len() {
-            5 => (cell(3), cell(4)),
-            4 => (String::new(), cell(3)),
-            _ => (String::new(), String::new()),
-        };
-        out.push(json!({ "name": name, "id": id, "version": cell(2), "available": avail, "source": source }));
-    }
-    out
 }
 
 pub fn list() -> Result<Value, String> {
@@ -225,6 +167,43 @@ pub fn upgrade_all(cancel: &AtomicBool, progress: &dyn Fn(&str)) -> Result<Value
         cancel,
         progress,
     )?;
+    Ok(json!({ "ok": code == 0, "message": explain(code) }))
+}
+
+/// Version de winget (« v1.9.25200 »), si présent.
+pub fn version() -> Option<String> {
+    let o = Command::new(exe().ok()?)
+        .arg("--version")
+        .creation_flags(NO_WINDOW)
+        .stdin(Stdio::null())
+        .output()
+        .ok()?;
+    o.status.success().then(|| crate::ps::decode(&o.stdout).trim().to_string())
+}
+
+/// Logiciels ayant une mise à jour (`winget upgrade`). Erreurs claires si winget est absent ou trop ancien.
+pub fn upgrades() -> Result<Value, String> {
+    let v = version().ok_or("winget absent : installez « Programme d'installation d'application » depuis le Microsoft Store")?;
+    if !version_ok(&v) {
+        return Err("winget trop ancien : mettez à jour « Programme d'installation d'application » depuis le Microsoft Store".into());
+    }
+    let o = Command::new(exe()?)
+        .arg("upgrade")
+        .args(ACCEPT)
+        .creation_flags(NO_WINDOW)
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|_| "winget indisponible sur ce PC".to_string())?;
+    let items: Vec<Value> = parse_table(&crate::ps::decode(&o.stdout)).into_iter().filter(|p| p["available"].as_str().is_some_and(|a| !a.is_empty())).collect();
+    Ok(json!({ "items": items, "version": v }))
+}
+
+/// Met à jour un seul logiciel.
+pub fn upgrade(id: &str, cancel: &AtomicBool, progress: &dyn Fn(&str)) -> Result<Value, String> {
+    if !valid_id(id) {
+        return Err("identifiant de paquet invalide".into());
+    }
+    let code = stream(&["upgrade", "--id", id, "-e", "--silent", "--accept-package-agreements"], cancel, progress)?;
     Ok(json!({ "ok": code == 0, "message": explain(code) }))
 }
 

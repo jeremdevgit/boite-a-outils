@@ -252,6 +252,7 @@ views.startup = async (v, live) => {
     <div class="toolbar"><div class="chips"><span class="chip on" data-tab="apps">Applications</span><span class="chip" data-tab="tasks">Tâches planifiées</span></div>
     <input class="field grow" id="q" placeholder="Filtrer…" style="max-width:280px">${filterSelect("sf-state", "État", [["", "Tous les états"], ["on", "Activés"], ["off", "Désactivés"], ["broken", "Entrées cassées"]])}<label class="row small muted" id="winbox" hidden><input type="checkbox" id="win"> Afficher les tâches de Windows</label></div>
     <div class="list" id="list"><div class="spinner big"></div></div>`;
+  const vl = virtualList($('#list', v), { est: 78 });
   const load = async () => {
     $('#list', v).innerHTML = '<div class="spinner big"></div>';
     const r = await ps('startup', { windows: st.windows });
@@ -264,7 +265,7 @@ views.startup = async (v, live) => {
     let items = st.items.filter(i => (st.tab === 'apps' ? i.kind !== 'task' : i.kind === 'task') && filterMatch(q, i.name, i.command, i.company) && (!$('#sf-state', v).value || ($('#sf-state', v).value === 'on' ? i.enabled : $('#sf-state', v).value === 'off' ? !i.enabled : !i.exists)));
     items.sort((a, b) => (b.enabled - a.enabled) || a.name.localeCompare(b.name));
     $('#winbox', v).hidden = st.tab !== 'tasks';
-    $('#list', v).innerHTML = items.length ? items.map(startupItem).join('') : '<div class="empty">Rien à afficher</div>';
+    vl.set(items.map(startupItem), '<div class="empty">Rien à afficher</div>');
   };
   v.addEventListener('click', async e => {
     const tab = e.target.closest('[data-tab]');
@@ -326,11 +327,12 @@ views.services = async (v, live) => {
     <div class="toolbar"><div class="chips"><span class="chip on" data-tab="apps">Programmes installés</span><span class="chip" data-tab="win">Windows</span></div>
     <input class="field grow" id="q" placeholder="Filtrer…" style="max-width:280px">${filterSelect("svc-start", "Mode de démarrage", [["", "Tous les modes"], ["auto", "Automatique"], ["demand", "Manuel"], ["disabled", "Désactivé"]])}<label class="row small muted"><input type="checkbox" id="run"> En cours seulement</label></div>
     <div class="list" id="list"><div class="spinner big"></div></div>`;
+  const vl = virtualList($('#list', v), { est: 86 });
   const render = () => {
     const q = st.q.toLowerCase();
     const items = st.items.filter(s => (st.tab === 'apps' ? !s.microsoft : s.microsoft) && (!st.running || s.state === 'Running') && filterMatch(q, s.name, s.display, s.company, s.description) && (!$('#svc-start', v).value || ($('#svc-start', v).value === 'auto' ? ['auto', 'delayed-auto'].includes(startOf(s)) : startOf(s) === $('#svc-start', v).value)))
       .sort((a, b) => ((b.state === 'Running') - (a.state === 'Running')) || a.display.localeCompare(b.display));
-    $('#list', v).innerHTML = items.length ? items.slice(0, 400).map(serviceItem).join('') : '<div class="empty">Rien à afficher</div>';
+    vl.set(items.map(serviceItem), '<div class="empty">Rien à afficher</div>');
   };
   const load = async () => { const r = await ps('services'); if (!live()) return; st.items = r.items || []; render(); };
   v.addEventListener('click', async e => {
@@ -398,19 +400,20 @@ views.processes = async (v, live) => {
   v.innerHTML = `<h1>Processus</h1><p class="lead">Ce qui tourne en ce moment, regroupé par programme. Terminer un processus est immédiat mais temporaire : pour qu'un programme ne revienne plus, coupez-le dans Démarrage ou Services.</p>
     <div class="toolbar"><input class="field grow" id="q" placeholder="Filtrer…" style="max-width:280px">${sizeFilter("proc-size")}<label class="row small muted"><input type="checkbox" id="proc-active"> Processeur actif</label><button class="btn" id="refresh">Actualiser</button><span class="muted small" id="total"></span></div>
     <div class="scroll-x"><table class="table"><thead><tr><th class="sort" data-s="name">Programme</th><th class="r sort" data-s="count">Nb</th><th class="r sort" data-s="ram">Mémoire</th><th class="r sort" data-s="cpu">Processeur</th><th class="hide-s">Éditeur</th><th></th></tr></thead><tbody id="rows"><tr><td colspan="6"><div class="spinner big"></div></td></tr></tbody></table></div>`;
+  const vl = virtualList($('#rows', v), { rows: true, est: 56 });
   const render = () => {
     const q = st.q.toLowerCase();
     const items = st.items.filter(p => filterMatch(q, p.name, p.description, p.company) && p.ram >= +$('#proc-size', v).value && (!$('#proc-active', v).checked || p.cpu > 0));
     const k = st.sort;
     items.sort((a, b) => k === 'name' ? a.name.localeCompare(b.name) : b[k] - a[k]);
-    $('#rows', v).innerHTML = items.slice(0, 300).map(p => {
+    vl.set(items.map(p => {
       const kb = kbFind('proc', p.name, p.path, p.description);
       const own = kb && /^\^proc/.test(kb.m.source);
       const lock = kb?.r === 'lock';
       return `<tr><td><div class="title">${esc(kb?.n && own ? kb.n : (p.description || p.name))} <span class="muted small">${esc(p.name)}</span> ${own ? riskBadge(kb.r) : ''}</div>${kb ? `<div class="small muted">${esc(kb.w)}</div>` : ''}</td>
         <td class="r">${p.count}</td><td class="r size">${fmtSize(p.ram)}</td><td class="r">${nf1.format(p.cpu)} %</td><td class="hide-s small muted ellipsis" style="max-width:180px">${esc(p.company)}</td>
         <td class="r">${lock ? '<span class="badge lock">Protégé</span>' : `<button class="btn small" data-kill="${esc(p.name)}">Terminer</button>`}</td></tr>`;
-    }).join('');
+    }), '<tr><td colspan="6" class="empty">Rien à afficher</td></tr>');
     const ram = st.items.reduce((s, p) => s + p.ram, 0);
     $('#total', v).textContent = `${st.items.length} programmes · ${fmtSize(ram)} de mémoire privée`;
   };
