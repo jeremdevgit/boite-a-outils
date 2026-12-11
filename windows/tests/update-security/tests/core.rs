@@ -243,19 +243,19 @@ fn embedded_key_is_the_published_one() {
 
 #[test]
 fn failed_update_is_detected_at_next_launch() {
-    let t = r#"{"from":"2.4.1","to":"2.5.0"}"#;
+    let t = attempt_trace("2.4.1", "2.5.0");
     assert_eq!(
-        failed_attempt(t, "2.4.1"),
+        failed_attempt(&t, "2.4.1"),
         Some("2.5.0".to_string()),
         "version inchangée : échec"
     );
     assert_eq!(
-        failed_attempt(t, "2.5.0"),
+        failed_attempt(&t, "2.5.0"),
         None,
         "version changée : réussie"
     );
-    assert_eq!(failed_attempt(t, "2.6.0"), None);
-    assert_eq!(failed_attempt("pas du json", "2.4.1"), None);
+    assert_eq!(failed_attempt(&t, "2.6.0"), None);
+    assert_eq!(failed_attempt("pas\ndu json", "2.4.1"), None);
     assert_eq!(
         failed_attempt(r#"{"from":"2.4.1","to":"<script>"}"#, "2.4.1"),
         None

@@ -226,7 +226,7 @@ pub fn install(cancel: &AtomicBool, progress: &dyn Fn(Value)) -> Result<Value, S
     if let Ok(root) = crate::win::operation_data_dir() {
         let _ = std::fs::write(
             root.join(MARKER),
-            json!({ "from": env!("CARGO_PKG_VERSION"), "to": release.version }).to_string(),
+            attempt_trace(env!("CARGO_PKG_VERSION"), &release.version),
         );
     }
     {
