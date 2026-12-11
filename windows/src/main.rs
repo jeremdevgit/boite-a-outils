@@ -108,6 +108,8 @@ fn asset(path: &str) -> Option<(&'static [u8], &'static str)> {
         "hw.js" => (include_bytes!("../ui/hw.js"), "text/javascript; charset=utf-8"),
         "pro.js" => (include_bytes!("../ui/pro.js"), "text/javascript; charset=utf-8"),
         "disk.js" => (include_bytes!("../ui/disk.js"), "text/javascript; charset=utf-8"),
+        "appli.js" => (include_bytes!("../ui/appli.js"), "text/javascript; charset=utf-8"),
+        "theme.js" => (include_bytes!("../ui/theme.js"), "text/javascript; charset=utf-8"),
         "maj.js" => (include_bytes!("../ui/maj.js"), "text/javascript; charset=utf-8"),
         "langue.js" => (include_bytes!("../ui/langue.js"), "text/javascript; charset=utf-8"),
         "rapport.js" => (include_bytes!("../ui/rapport.js"), "text/javascript; charset=utf-8"),
@@ -185,8 +187,13 @@ fn window_icon() -> Option<tao::window::Icon> {
 }
 
 fn dark_title_bar(hwnd: isize) {
+    set_title_bar(hwnd, true);
+}
+
+/// Barre de titre sombre ou claire, assortie au thème de l'interface.
+fn set_title_bar(hwnd: isize, dark: bool) {
     use windows_sys::Win32::Graphics::Dwm::DwmSetWindowAttribute;
-    let on: i32 = 1;
+    let on: i32 = dark as i32;
     unsafe {
         // DWMWA_USE_IMMERSIVE_DARK_MODE
         DwmSetWindowAttribute(hwnd as _, 20, &on as *const i32 as _, 4);
@@ -424,6 +431,10 @@ fn main() {
                 if v["cmd"] == "ready" {
                     // langue choisie dans l'interface, pour les messages de Windows
                     langue::definir(v["lang"].as_str().unwrap_or(""));
+                    return;
+                }
+                if v["cmd"] == "theme" {
+                    set_title_bar(window.hwnd() as isize, v["dark"].as_bool().unwrap_or(true));
                     return;
                 }
                 if v["cmd"] == "log" {
