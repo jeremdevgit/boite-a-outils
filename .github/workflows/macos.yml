@@ -1,0 +1,25 @@
+# Compile la partie macOS (Swift Package) et lance les tests fonctionnels à chaque envoi sur main et chaque pull request.
+name: macOS
+
+on:
+  push:
+    branches: [main]
+    paths: ['macos/**', 'Package.swift', '.github/workflows/macos.yml']
+  pull_request:
+    paths: ['macos/**', 'Package.swift', '.github/workflows/macos.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Compilation (Swift Package, release)
+        run: swift build -c release
+
+      - name: Tests fonctionnels
+        run: zsh macos/Tests/run_tests.sh

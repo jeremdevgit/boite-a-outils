@@ -16,7 +16,7 @@
 	<key>LSMinimumSystemVersion</key><string>14.0</string>
 	<key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
 	<key>NSHighResolutionCapable</key><true/>
-	<key>SUFeedURL</key><string>https://github.com/jeremdevgit/boite-a-outils/releases/latest/download/appcast.xml</string>
+	<key>SUFeedURL</key><string>https://github.com/jeremdevgit/boite-a-outils/releases/download/canal-maj-macos/appcast.xml</string>
 	<key>SUPublicEDKey</key><string>Je3zXFmBf27sSZoioCWV/PTd+N/AnvtlonEBBvUeuZc=</string>
 	<key>SUEnableAutomaticChecks</key><true/>
 	<key>SUScheduledCheckInterval</key><integer>86400</integer>

@@ -6,8 +6,6 @@ struct BoiteAOutilsApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var delegate
     @AppStorage("menuBarMonitor") private var menuBarMonitor = true
     @StateObject private var monitor = SystemMonitor()
-    /// Created at launch so Sparkle's scheduled checks start with the app.
-    private let updater = Updater.shared
 
     init() {
         // Lancé par le LaunchAgent : nettoyage sans fenêtre, puis fin du processus.
@@ -46,6 +44,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // Sparkle starts its scheduled checks here (never in the headless cleaning launched by the LaunchAgent).
+        _ = Updater.shared
         ClipboardHistory.shared.start()
         if WindowSnapper.shared.enabled { WindowSnapper.shared.register() }
         SecurityMonitor.shared.configure()

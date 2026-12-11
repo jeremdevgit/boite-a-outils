@@ -88,3 +88,15 @@ Désactivé par défaut. Une fois activé, un LaunchAgent utilisateur (`~/Librar
 launchctl bootout gui/$(id -u)/com.boiteaoutils.mac.autoclean
 rm ~/Library/LaunchAgents/com.boiteaoutils.mac.autoclean.plist
 ```
+
+## Mise à jour automatique (Sparkle)
+
+L'app interroge `https://github.com/jeremdevgit/boite-a-outils/releases/download/canal-maj-macos/appcast.xml`.
+`canal-maj-macos` est une release permanente marquée préversion (jamais « latest ») : les releases Windows
+seules ne peuvent donc pas casser les mises à jour du Mac. L'appcast pointe vers le `.zip` de la release du tag
+(URL absolue). Pour publier une version macOS :
+
+1. Augmenter `CFBundleVersion` (Sparkle compare ce numéro) et la version dans `Resources/Info.plist`, avec une section « macOS X.Y.Z » dans `CHANGELOG.md`.
+2. Monter le volume chiffré, puis `RELEASE_TAG=vA.B.C ./make_installer.sh` : produit `.dmg`, `.pkg`, `.zip`, `appcast.xml` (le script vérifie que la clé privée correspond à `SUPublicEDKey`).
+3. Publier la release `vA.B.C` avec le `.zip`, le `.dmg` et le `.pkg`.
+4. Mettre à jour l'appcast du canal : `PUBLISH_APPCAST=1 RELEASE_TAG=vA.B.C ./make_installer.sh` (ou `gh release upload canal-maj-macos dist/appcast.xml --clobber`).

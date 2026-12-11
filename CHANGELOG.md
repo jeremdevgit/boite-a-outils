@@ -6,7 +6,7 @@
 - CI : l'installateur est signé dans le job de publication (secrets `UPDATE_SIGNING_KEY` et `UPDATE_SIGNING_KEY_PASSWORD`) et son `.sig` est publié ; tests de la mise à jour (versions, signature, adresses, magasin protégé, jonctions).
 - Dernière installation manuelle : les versions antérieures ne contiennent pas ce système et doivent être mises à jour à la main une fois.
 - macOS : mise à jour automatique (Sparkle 2) : vérification au lancement puis toutes les 24 h, menu « Boîte à outils › Rechercher les mises à jour… », réglage « Rechercher les mises à jour automatiquement » et bouton « Rechercher maintenant » dans Personnalisation. Chaque mise à jour est vérifiée par signature EdDSA avant installation ; seule connexion ajoutée : github.com ; aucune télémétrie.
-- `macos/make_installer.sh` produit aussi l'archive de mise à jour (`.zip`) et l'`appcast.xml` signé (clé lue sur le volume chiffré, arrêt clair s'il est absent ; `RELEASE_TAG` requis). `build.sh` embarque Sparkle et signe le bundle de l'intérieur vers l'extérieur.
+- `macos/make_installer.sh` produit aussi l'archive de mise à jour (`.zip`) et l'`appcast.xml` signé (clé lue sur le volume chiffré, arrêt clair s'il est absent ; `RELEASE_TAG` requis). L'appcast est lu sur la release permanente `canal-maj-macos` (préversion), indépendante des releases Windows. `build.sh` embarque Sparkle et signe le bundle de l'intérieur vers l'extérieur.
 - **Dernière installation manuelle** : la première version macOS contenant ce système doit être installée à la main ; les suivantes se mettront à jour seules.
 
 ### English
@@ -15,7 +15,7 @@
 - CI: the installer is signed in the publication job (secrets `UPDATE_SIGNING_KEY` and `UPDATE_SIGNING_KEY_PASSWORD`) and its `.sig` is published; tests for the update (versions, signature, addresses, protected store, junctions).
 - Last manual install: earlier versions do not contain this system and must be updated by hand once.
 - macOS: automatic updates (Sparkle 2): checks at launch then every 24 h, "Boîte à outils › Check for Updates…" menu item, "Check for updates automatically" setting and "Check now" button in Customize. Every update is verified by an EdDSA signature before installation; the only added connection is github.com; no telemetry.
-- `macos/make_installer.sh` now also produces the update archive (`.zip`) and a signed `appcast.xml` (key read from the encrypted volume, clear stop if missing; `RELEASE_TAG` required). `build.sh` embeds Sparkle and signs the bundle inside-out.
+- `macos/make_installer.sh` now also produces the update archive (`.zip`) and a signed `appcast.xml` (key read from the encrypted volume, clear stop if missing; `RELEASE_TAG` required). The appcast is read from the permanent `canal-maj-macos` pre-release, independent of Windows releases. `build.sh` embeds Sparkle and signs the bundle inside-out.
 - **Last manual install**: the first macOS version containing this system must be installed by hand; later ones will update themselves.
 
 ## Windows 2.4.1 · macOS 1.7.0 — 2026-12-11 — Sécurité / Security (Windows)

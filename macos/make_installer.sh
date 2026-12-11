@@ -1,10 +1,13 @@
 #!/bin/zsh
 # Crée les installateurs (.dmg et .pkg) de la Boîte à outils dans ./dist, plus l'archive de mise à jour
 # Sparkle (.zip) et l'appcast.xml signé : à téléverser dans la release GitHub (l'app lit
-# releases/latest/download/appcast.xml ; la release est commune à Windows et macOS).
+# releases/download/canal-maj-macos/appcast.xml : release permanente « canal-maj-macos », préversion donc jamais
+# « latest », indépendante des releases Windows ; voir macos/README.md).
 #
 # Variables :
 #   RELEASE_TAG=v2.4.1        tag de la release GitHub qui hébergera le .zip (obligatoire)
+#   PUBLISH_APPCAST=1         après avoir publié la release RELEASE_TAG (le .zip doit exister) : met à jour
+#                             l'appcast de la release « canal-maj-macos » avec gh (créée si absente)
 #   SPARKLE_KEY_FILE=/chemin  clé privée Sparkle (base64 de la graine Ed25519 de 32 octets) ;
 #                             défaut /Volumes/Cles-jeremdevgit/boite-a-outils-macos/sparkle-cle-privee.txt
 # Le numéro de build (CFBundleVersion dans Resources/Info.plist) doit augmenter à chaque version :
@@ -24,6 +27,17 @@ fi
 ./build.sh
 APP="build/Boîte à outils.app"
 VERSION=$(defaults read "$PWD/$APP/Contents/Info" CFBundleShortVersionString)
+echo "→ Contrôle de la clé Sparkle"
+KEYTMP="$(mktemp -d)"; trap 'rm -rf "$KEYTMP"' EXIT
+{ printf '\x30\x2e\x02\x01\x00\x30\x05\x06\x03\x2b\x65\x70\x04\x22\x04\x20'; tr -d '[:space:]' < "$SPARKLE_KEY_FILE" | base64 -d; } > "$KEYTMP/priv.der"
+[[ "$(stat -f %z "$KEYTMP/priv.der")" == 48 ]] || { echo "✗ Clé Sparkle invalide : base64 d'une graine Ed25519 de 32 octets attendu." >&2; exit 1; }
+openssl pkey -inform DER -in "$KEYTMP/priv.der" -pubout -outform DER -out "$KEYTMP/pub.der"
+DERIVED_PUB="$(tail -c 32 "$KEYTMP/pub.der" | base64)"
+EMBEDDED_PUB="$(plutil -extract SUPublicEDKey raw "$APP/Contents/Info.plist")"
+if [[ "$DERIVED_PUB" != "$EMBEDDED_PUB" ]]; then
+  echo "✗ La clé privée Sparkle ne correspond pas à SUPublicEDKey de l'app (Resources/Info.plist)." >&2
+  echo "  dérivée : $DERIVED_PUB" >&2; echo "  Info.plist : $EMBEDDED_PUB" >&2; exit 1
+fi
 OUT="$PWD/dist"
 mkdir -p "$OUT"
 STAGE="build/dmg"
@@ -79,14 +93,15 @@ ZIP="$OUT/Boite-a-outils-$VERSION.zip"
 rm -f "$ZIP"
 ditto -c -k --sequesterRsrc --keepParent "$APP" "$ZIP"
 SIG="$("$SIGN_UPDATE" --ed-key-file "$SPARKLE_KEY_FILE" "$ZIP")"   # sparkle:edSignature="…" length="…"
-"$SIGN_UPDATE" --verify --ed-key-file "$SPARKLE_KEY_FILE" "$ZIP" "$("$SIGN_UPDATE" -p --ed-key-file "$SPARKLE_KEY_FILE" "$ZIP")" >/dev/null
 BUILD=$(defaults read "$PWD/$APP/Contents/Info" CFBundleVersion)
 VERSION="$VERSION" BUILD="$BUILD" TAG="$RELEASE_TAG" SIG="$SIG" ZIP_NAME="$(basename "$ZIP")" python3 -I - > "$OUT/appcast.xml" <<'PY'
 import os, re, html, pathlib
 v, b, tag = os.environ["VERSION"], os.environ["BUILD"], os.environ["TAG"]
 log = pathlib.Path("../CHANGELOG.md").read_text(encoding="utf-8")
 m = re.search(r"^## [^\n]*macOS " + re.escape(v) + r"\b[^\n]*\n(.*?)(?=^## |\Z)", log, re.S | re.M)
-notes = (m.group(1) if m else "").split("### English")[0].strip()[:4000]
+if not m:
+    raise SystemExit(f"✗ Section « macOS {v} » introuvable dans CHANGELOG.md (notes de version vides interdites).")
+notes = m.group(1).split("### English")[0].strip()[:4000]
 body = html.escape(notes)   # texte brut uniquement
 print(f"""<?xml version="1.0" encoding="utf-8"?>
 <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
@@ -104,6 +119,11 @@ print(f"""<?xml version="1.0" encoding="utf-8"?>
 </rss>""")
 PY
 
+# Contrôle indépendant : la signature écrite dans l'appcast doit se vérifier avec la clé publique de l'app.
+grep -o 'sparkle:edSignature="[^"]*"' "$OUT/appcast.xml" | cut -d'"' -f2 | base64 -d > "$KEYTMP/sig.bin"
+openssl pkeyutl -verify -rawin -pubin -keyform DER -inkey "$KEYTMP/pub.der" -in "$ZIP" -sigfile "$KEYTMP/sig.bin" >/dev/null \
+  || { echo "✗ La signature de l'appcast ne se vérifie pas avec la clé publique de l'app." >&2; exit 1; }
+
 # Ne laisse aucune copie de l'app hors de l'installateur (évite les doublons Spotlight / « Ouvrir avec »)
 /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -u "$APP" 2>/dev/null || true
 rm -rf build
@@ -112,3 +132,13 @@ rm -rf build
 echo "✓ $DMG"
 echo "✓ $PKG"
 echo "✓ $ZIP + $OUT/appcast.xml"
+
+if [[ "$PUBLISH_APPCAST" == 1 ]]; then
+  echo "→ Mise à jour de la release permanente canal-maj-macos"
+  gh release view canal-maj-macos >/dev/null 2>&1 || gh release create canal-maj-macos --prerelease --latest=false \
+    --title "Canal de mise à jour macOS" --notes "Release technique : contient appcast.xml lu par la Boîte à outils (macOS). Ne pas supprimer."
+  gh release upload canal-maj-macos "$OUT/appcast.xml" --clobber
+else
+  echo "Étape suivante, une fois la release $RELEASE_TAG publiée avec le .zip : PUBLISH_APPCAST=1 (ou)"
+  echo "  gh release upload canal-maj-macos \"$OUT/appcast.xml\" --clobber"
+fi

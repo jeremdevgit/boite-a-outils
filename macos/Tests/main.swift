@@ -164,7 +164,8 @@ check("arrêt propre", !KeepAwake.shared.active)
 section("Lectures système")
 let info = SystemInfo.collect()
 check("tableau de bord", info.memTotal > 0 && info.diskTotal > 0 && !info.osVersion.isEmpty)
-if let b = BatteryModel.read() { check("batterie", b.designMAh > 0 && b.fullMAh > 0 && b.cycles >= 0, "\(b)") }
+// Ignoré proprement sur un Mac sans batterie (Mac de bureau, runner CI) : capacités nulles.
+if let b = BatteryModel.read(), b.designMAh > 0 { check("batterie", b.designMAh > 0 && b.fullMAh > 0 && b.cycles >= 0, "\(b)") }
 check("capteurs SMC", !Sensors.readAll().isEmpty)
 check("ports USB-C lisibles", !PortsModel.readPorts().isEmpty)
 let disks = DisksModel(); disks.load()
