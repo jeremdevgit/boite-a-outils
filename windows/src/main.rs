@@ -12,6 +12,7 @@ mod backup;
 mod backup_paths;
 mod clean;
 mod disk_history;
+mod disk_history_store;
 mod display;
 mod usb;
 mod winget;
@@ -358,7 +359,7 @@ fn main() {
 
     // tâches de fond : ni la tâche planifiée ni l'historique ne retardent l'ouverture de la fenêtre
     std::thread::spawn(plan_repair);
-    std::thread::spawn(disk_history::record_now);
+    std::thread::spawn(disk_history_store::record_now);
 
     if !runtime::ensure_webview2() {
         return;
@@ -590,7 +591,7 @@ fn run(cmd: &str, a: &Value, cancel: &AtomicBool, progress: &(dyn Fn(Value) + Sy
         }
         // mise à jour signée : la vérification ne touche pas au disque ; l'installation n'utilise que la version trouvée
         "net.speedtest" => speedtest::run(cancel, progress),
-        "disk.history" => Ok(disk_history::report()),
+        "disk.history" => Ok(disk_history_store::report()),
         "update.check" => update::check(),
         "update.outcome" => Ok(update::outcome()),
         "update.install" => {
