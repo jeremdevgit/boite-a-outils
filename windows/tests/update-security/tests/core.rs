@@ -9,12 +9,17 @@ fn enc(s: &str) -> String {
 
 /// Paire de clés et signature produites comme `tauri signer` : fichier .pub / .sig encodés en base64.
 fn signed(data: &[u8]) -> (String, Vec<u8>) {
+    signed_for(data, "2.5.0")
+}
+
+fn signed_for(data: &[u8], version: &str) -> (String, Vec<u8>) {
     let kp = minisign::KeyPair::generate_unencrypted_keypair().unwrap();
+    let comment = format!("timestamp:1\tfile:BoiteAOutils-Setup.exe\tversion:{version}");
     let sig = minisign::sign(
         Some(&kp.pk),
         &kp.sk,
         Cursor::new(data),
-        Some("test"),
+        Some(&comment),
         Some("test"),
     )
     .unwrap();
@@ -177,7 +182,7 @@ fn notes_are_plain_and_truncated() {
 fn valid_signature_accepted() {
     let data = b"installateur authentique".to_vec();
     let (pk, sig) = signed(&data);
-    verify_signature(&data, &sig, &pk).unwrap();
+    verify_signature(&data, &sig, &pk, "2.5.0").unwrap();
 }
 
 #[test]
@@ -187,13 +192,13 @@ fn modified_file_refused() {
     let mut tampered = data.clone();
     tampered[0] ^= 1;
     assert_eq!(
-        verify_signature(&tampered, &sig, &pk),
+        verify_signature(&tampered, &sig, &pk, "2.5.0"),
         Err(ERR_SIG_BAD.to_string())
     );
     tampered = data.clone();
     tampered.push(0);
     assert_eq!(
-        verify_signature(&tampered, &sig, &pk),
+        verify_signature(&tampered, &sig, &pk, "2.5.0"),
         Err(ERR_SIG_BAD.to_string())
     );
 }
@@ -203,9 +208,9 @@ fn other_key_refused() {
     let data = b"installateur".to_vec();
     let (_, sig) = signed(&data);
     let (other_pk, _) = signed(b"autre");
-    assert!(verify_signature(&data, &sig, &other_pk).is_err());
+    assert!(verify_signature(&data, &sig, &other_pk, "2.5.0").is_err());
     // et la clé embarquée du dépôt ne valide pas une signature de test
-    assert!(verify_embedded(&data, &sig).is_err());
+    assert!(verify_embedded(&data, &sig, "2.5.0").is_err());
 }
 
 #[test]
@@ -213,19 +218,25 @@ fn missing_or_garbled_signature_refused() {
     let data = b"x".to_vec();
     let (pk, sig) = signed(&data);
     assert_eq!(
-        verify_signature(&data, b"", &pk),
+        verify_signature(&data, b"", &pk, "2.5.0"),
         Err(ERR_SIG_MISSING.to_string())
     );
     assert_eq!(
-        verify_signature(&data, b" \r\n ", &pk),
+        verify_signature(&data, b" \r\n ", &pk, "2.5.0"),
         Err(ERR_SIG_MISSING.to_string())
     );
-    assert!(verify_signature(&data, b"%%% pas du base64 %%%", &pk).is_err());
-    assert!(verify_signature(&data, enc("untrusted comment: x\nnope\n").as_bytes(), &pk).is_err());
-    assert!(verify_signature(&data, &sig[..sig.len() / 2], &pk).is_err());
-    assert!(verify_signature(&data, &vec![b'A'; 5000], &pk).is_err());
+    assert!(verify_signature(&data, b"%%% pas du base64 %%%", &pk, "2.5.0").is_err());
+    assert!(verify_signature(
+        &data,
+        enc("untrusted comment: x\nnope\n").as_bytes(),
+        &pk,
+        "2.5.0"
+    )
+    .is_err());
+    assert!(verify_signature(&data, &sig[..sig.len() / 2], &pk, "2.5.0").is_err());
+    assert!(verify_signature(&data, &vec![b'A'; 5000], &pk, "2.5.0").is_err());
     // clé publique illisible
-    assert!(verify_signature(&data, &sig, "AAAA").is_err());
+    assert!(verify_signature(&data, &sig, "AAAA", "2.5.0").is_err());
 }
 
 #[test]
@@ -264,4 +275,45 @@ fn failed_update_is_detected_at_next_launch() {
         failed_attempt(r#"{"from":"2.4.1","to":"2.4.0"}"#, "2.4.1"),
         None
     );
+}
+
+#[test]
+fn signature_must_name_the_announced_version() {
+    let data = b"installateur".to_vec();
+    let (pk, sig) = signed_for(&data, "2.4.0"); // ancien installateur, signature valide
+    assert_eq!(verify_signature(&data, &sig, &pk, "2.4.0"), Ok(()));
+    assert_eq!(
+        verify_signature(&data, &sig, &pk, "2.5.0"),
+        Err(ERR_VERSION.to_string()),
+        "republié sous un nouveau tag"
+    );
+    assert_eq!(
+        verify_signature(&data, &sig, &pk, "2.4"),
+        Err(ERR_VERSION.to_string())
+    );
+    assert_eq!(
+        verify_signature(&data, &sig, &pk, ""),
+        Err(ERR_VERSION.to_string())
+    );
+    // sans mention de version dans le commentaire signé
+    let kp = minisign::KeyPair::generate_unencrypted_keypair().unwrap();
+    let s = minisign::sign(
+        Some(&kp.pk),
+        &kp.sk,
+        Cursor::new(&data[..]),
+        Some("timestamp:1"),
+        None,
+    )
+    .unwrap();
+    let (pk2, sig2) = (
+        enc(&kp.pk.to_box().unwrap().to_string()),
+        enc(&s.into_string()).into_bytes(),
+    );
+    assert_eq!(
+        verify_signature(&data, &sig2, &pk2, "2.5.0"),
+        Err(ERR_VERSION.to_string())
+    );
+    // 2.5.0 ne vaut pas 2.5.01 ni « version:2.5.0x »
+    let (pk3, sig3) = signed_for(&data, "2.5.0x");
+    assert!(verify_signature(&data, &sig3, &pk3, "2.5.0").is_err());
 }

@@ -92,9 +92,13 @@ jobs:
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.UPDATE_SIGNING_KEY_PASSWORD }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
           if (-not $env:TAURI_SIGNING_PRIVATE_KEY) { throw "Secret UPDATE_SIGNING_KEY absent : une version publiée doit être signée (voir SECURITY.md)." }
-          npx --yes @tauri-apps/cli@2 signer sign -f dist/BoiteAOutils-Setup.exe
+          # CLI épinglée (elle tourne avec la clé privée) ; le fichier est positionnel (-f = chemin de la clé) ;
+          # --app-version écrit « version:X » dans le commentaire signé, exigé par l'application
+          $version = $env:RELEASE_TAG -replace '^v', ''
+          npx --yes @tauri-apps/cli@2.13.0 signer sign --app-version $version dist/BoiteAOutils-Setup.exe
           if (-not (Test-Path dist/BoiteAOutils-Setup.exe.sig)) { throw "Signature non produite." }
       - name: Ajout des fichiers vérifiés à la version publiée
         shell: pwsh

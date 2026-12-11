@@ -21,6 +21,22 @@ const MAX_REDIRECTS: usize = 5;
 
 const MARKER: &str = "mise-a-jour-lancee.json";
 
+/// Une seule opération à la fois (vérification ou installation) : un appel concurrent reçoit un état clair.
+static BUSY: AtomicBool = AtomicBool::new(false);
+struct Busy;
+impl Busy {
+    fn take() -> Result<Busy, String> {
+        BUSY.compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+            .map(|_| Busy)
+            .map_err(|_| ERR_BUSY.to_string())
+    }
+}
+impl Drop for Busy {
+    fn drop(&mut self) {
+        BUSY.store(false, Ordering::Release);
+    }
+}
+
 static FOUND: Mutex<Option<Release>> = Mutex::new(None);
 
 fn agent(body_secs: u64) -> ureq::Agent {
@@ -79,6 +95,11 @@ fn get(
 
 /// Cherche une version plus récente. `Ok(None)` : à jour. Rien n'est écrit sur le disque.
 pub fn check() -> Result<Value, String> {
+    let _busy = Busy::take()?;
+    check_locked()
+}
+
+fn check_locked() -> Result<Value, String> {
     cleanup();
     let mut resp = get(&latest_api_url(), "application/vnd.github+json", 30)?;
     let text = resp
@@ -174,10 +195,11 @@ fn download(
 
 /// Télécharge, vérifie la signature, puis lance l'installateur (silencieux, avec relance).
 pub fn install(cancel: &AtomicBool, progress: &dyn Fn(Value)) -> Result<Value, String> {
+    let _busy = Busy::take()?;
     let release = match FOUND.lock().unwrap().clone() {
         Some(r) => r,
         None => {
-            check()?;
+            check_locked()?;
             FOUND.lock().unwrap().clone().ok_or(ERR_DOWNGRADE)?
         }
     };
@@ -218,7 +240,7 @@ pub fn install(cancel: &AtomicBool, progress: &dyn Fn(Value)) -> Result<Value, S
     progress(json!({ "phase": "verify" }));
     let sig = std::fs::read(&sig_path).map_err(|_| ERR_SIG_MISSING.to_string())?;
     // descripteur gardé jusqu'au lancement : écriture et suppression refusées aux autres processus
-    let held = crate::update_store::open_verified(&exe, &sig, total)?;
+    let held = crate::update_store::open_verified(&exe, &sig, total, &release.version)?;
     if cancel.load(Ordering::Relaxed) {
         return Err("Mise à jour annulée.".into());
     }

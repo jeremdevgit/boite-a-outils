@@ -34,6 +34,10 @@ pub const ERR_SIG_FORMAT: &str = "Signature de la mise à jour illisible.";
 pub const ERR_SIG_BAD: &str = "Signature de la mise à jour invalide : installation refusée.";
 pub const ERR_SIG_MISSING: &str = "Signature de la mise à jour absente : installation refusée.";
 pub const ERR_HOST: &str = "Adresse de téléchargement refusée.";
+pub const ERR_VERSION: &str =
+    "La signature ne correspond pas à la version annoncée : installation refusée.";
+pub const ERR_BUSY: &str =
+    "Une opération de mise à jour est déjà en cours : réessayez dans un instant.";
 pub const ERR_DOWNGRADE: &str = "Cette version n'est pas plus récente que celle installée.";
 
 /// Version d'un tag (« v2.5.0 » ou « 2.5.0 »). Les préversions et métadonnées sont refusées.
@@ -143,7 +147,12 @@ fn b64(s: &str) -> Result<Vec<u8>, String> {
 /// Vérifie `data` avec le contenu du fichier `.sig` (base64 d'une signature minisign) et la
 /// clé publique `public_key_b64`. Toute anomalie refuse : signature vide, mal formée,
 /// d'une autre clé ou ne correspondant pas aux octets.
-pub fn verify_signature(data: &[u8], sig_file: &[u8], public_key_b64: &str) -> Result<(), String> {
+pub fn verify_signature(
+    data: &[u8],
+    sig_file: &[u8],
+    public_key_b64: &str,
+    version: &str,
+) -> Result<(), String> {
     if sig_file.iter().all(u8::is_ascii_whitespace) {
         return Err(ERR_SIG_MISSING.into());
     }
@@ -161,13 +170,25 @@ pub fn verify_signature(data: &[u8], sig_file: &[u8], public_key_b64: &str) -> R
     let sig =
         minisign_verify::Signature::decode(&sig_text).map_err(|_| ERR_SIG_FORMAT.to_string())?;
     key.verify(data, &sig, true)
-        .map_err(|_| ERR_SIG_BAD.to_string())
+        .map_err(|_| ERR_SIG_BAD.to_string())?;
+    // le commentaire de confiance est signé : il lie le fichier à la version annoncée, donc un
+    // ancien installateur signé ne peut pas être republié sous un nouveau tag
+    let wanted = format!("version:{version}");
+    if version.is_empty()
+        || !sig
+            .trusted_comment()
+            .split(char::is_whitespace)
+            .any(|f| f == wanted)
+    {
+        return Err(ERR_VERSION.into());
+    }
+    Ok(())
 }
 
 /// Vérification avec la clé publique embarquée.
 #[allow(dead_code)]
-pub fn verify_embedded(data: &[u8], sig_file: &[u8]) -> Result<(), String> {
-    verify_signature(data, sig_file, PUBLIC_KEY)
+pub fn verify_embedded(data: &[u8], sig_file: &[u8], version: &str) -> Result<(), String> {
+    verify_signature(data, sig_file, PUBLIC_KEY, version)
 }
 
 /// Trace d'une mise à jour lancée : « version avant » puis « version visée », une par ligne (texte

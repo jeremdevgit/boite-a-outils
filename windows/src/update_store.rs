@@ -44,11 +44,22 @@ pub fn open_verified_with(
     if bytes.len() as u64 != expected_len || expected_len == 0 || expected_len > MAX_SIZE {
         return Err(ERR_LENGTH.into());
     }
-    verify_signature(&bytes, sig_file, public_key_b64)?;
+    verify_signature(&bytes, sig_file, public_key_b64, version)?;
     Ok(held)
 }
 
 /// Avec la clé publique embarquée.
-pub fn open_verified(exe: &Path, sig_file: &[u8], expected_len: u64) -> Result<File, String> {
-    open_verified_with(exe, sig_file, expected_len, crate::update_core::PUBLIC_KEY)
+pub fn open_verified(
+    exe: &Path,
+    sig_file: &[u8],
+    expected_len: u64,
+    version: &str,
+) -> Result<File, String> {
+    open_verified_with(
+        exe,
+        sig_file,
+        expected_len,
+        crate::update_core::PUBLIC_KEY,
+        version,
+    )
 }
