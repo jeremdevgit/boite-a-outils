@@ -37,6 +37,7 @@ Boîte à outils explica cada ajuste con palabras sencillas, no cambia nada sin 
 | **Ajustes** | Ajustes documentados y reversibles (juegos, energía, Explorador, privacidad, anuncios) | Ajustes ocultos, interruptores, ventanas, portapapeles, red |
 | **Reparación** | Puntos de restauración, SFC/DISM, Sysinternals, apps esenciales con winget | Mantenimiento, actualizaciones, seguridad |
 | **Informe y programación** | Informe de estado en HTML (datos personales ocultos por defecto); limpieza automática mediante una tarea programada del usuario (las cachés se eliminan definitivamente; las apps las recrean), desactivada por defecto | Igual, mediante un LaunchAgent del usuario; los archivos de más de un día van a la Papelera; si se borra la app, elimine `~/Library/LaunchAgents/com.boiteaoutils.mac.autoclean.plist` |
+| **Panel y red** | Estado general y alertas, historial del espacio en disco de 90 días, tema claro/oscuro, actualización de todo el software con winget, página Red (Wi-Fi, DNS, prueba de velocidad opcional), desgaste de la batería | — |
 
 <p><img src="captures/en/windows-nettoyage.png" alt="Limpieza" width="49%"> <img src="captures/en/windows-recherche.png" alt="Búsqueda de archivos" width="49%"></p>
 <p><img src="captures/en/macos-capteurs.png" alt="Sensores en macOS" width="49%"> <img src="captures/en/macos-interrupteurs-sombre.png" alt="Interruptores, modo oscuro" width="49%"></p>

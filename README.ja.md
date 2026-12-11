@@ -37,6 +37,7 @@ Boîte à outils は各設定をわかりやすい言葉で説明し、同意な
 | **設定** | 説明付きで元に戻せる調整（ゲーム、電源、エクスプローラー、プライバシー、広告） | 隠し設定、スイッチ、ウインドウ、クリップボード、ネットワーク |
 | **修復** | 復元ポイント、SFC/DISM、Sysinternals、winget による定番アプリ | メンテナンス、アップデート、セキュリティ |
 | **レポートとスケジュール** | HTML ヘルスレポート（個人データは既定で非表示）。ユーザー単位のタスクスケジューラによる自動クリーンアップ（既定は無効。キャッシュは完全に削除され、アプリが再作成します） | 同様に、ユーザー単位の LaunchAgent を使用。1 日以上前のファイルはゴミ箱へ。アプリを削除した場合は `~/Library/LaunchAgents/com.boiteaoutils.mac.autoclean.plist` を手動で削除 |
+| **ダッシュボードとネットワーク** | 全体の状態とアラート、90 日間のディスク容量履歴、ライト/ダーク テーマ、winget による全ソフトウェアの更新、ネットワーク ページ（Wi-Fi、DNS、任意の速度テスト）、バッテリーの劣化 | — |
 
 <p><img src="captures/en/windows-nettoyage.png" alt="クリーンアップ" width="49%"> <img src="captures/en/windows-recherche.png" alt="ファイル検索" width="49%"></p>
 <p><img src="captures/en/macos-capteurs.png" alt="macOS のセンサー" width="49%"> <img src="captures/en/macos-interrupteurs-sombre.png" alt="スイッチ（ダークモード）" width="49%"></p>

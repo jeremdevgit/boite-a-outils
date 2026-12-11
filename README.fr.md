@@ -37,6 +37,7 @@ Boîte à outils explique chaque réglage avec des mots simples, ne change rien 
 | **Réglages** | Réglages documentés et réversibles (jeux, énergie, Explorateur, confidentialité, publicités) | Réglages cachés, interrupteurs, fenêtres, presse-papiers, réseau |
 | **Réparation** | Points de restauration, SFC/DISM, Sysinternals, logiciels essentiels via winget | Maintenance, mises à jour, sécurité |
 | **Rapport et planification** | Rapport de santé HTML (données personnelles masquées par défaut) ; nettoyage automatique par tâche planifiée utilisateur (suppression définitive des caches, que les apps recréent), désactivé par défaut | Idem, par LaunchAgent utilisateur ; fichiers de plus d'un jour envoyés à la Corbeille ; si l'app est supprimée, retirer `~/Library/LaunchAgents/com.boiteaoutils.mac.autoclean.plist` |
+| **Tableau de bord et réseau** | Santé globale et alertes, historique de l'espace disque sur 90 jours, thème clair/sombre, mise à jour de tous les logiciels via winget, page Réseau (Wi-Fi, DNS, test de débit optionnel), usure de la batterie | — |
 
 <p><img src="captures/windows-nettoyage.jpg" alt="Nettoyage" width="49%"> <img src="captures/en/windows-recherche.png" alt="Recherche de fichiers" width="49%"></p>
 <p><img src="captures/macos-capteurs.png" alt="Capteurs sous macOS" width="49%"> <img src="captures/macos-interrupteurs-sombre.png" alt="Interrupteurs, mode sombre" width="49%"></p>

@@ -37,6 +37,7 @@ Boîte à outils explains every setting in plain words, changes nothing without 
 | **Settings** | Documented, reversible tweaks (games, power, Explorer, privacy, ads) | Hidden settings, switches, window tiling, clipboard, network |
 | **Repair** | Restore points, SFC/DISM, Sysinternals, essential apps via winget | Maintenance, updates, security checks |
 | **Report & scheduling** | HTML health report (personal data hidden by default); automatic cleaning through a per-user scheduled task (caches are permanently deleted; apps recreate them), off by default | Same, through a per-user LaunchAgent; files older than a day go to the Trash; if the app is deleted, remove `~/Library/LaunchAgents/com.boiteaoutils.mac.autoclean.plist` |
+| **Dashboard and network** | Overall health and alerts, 90-day disk space history, light/dark theme, update all software through winget, Network page (Wi-Fi, DNS, optional speed test), battery wear | — |
 
 <p><img src="captures/en/windows-nettoyage.png" alt="Cleanup" width="49%"> <img src="captures/en/windows-recherche.png" alt="File search" width="49%"></p>
 <p><img src="captures/en/macos-capteurs.png" alt="Sensors on macOS" width="49%"> <img src="captures/en/macos-interrupteurs-sombre.png" alt="Switches, dark mode" width="49%"></p>

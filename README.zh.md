@@ -37,6 +37,7 @@ Boîte à outils 用通俗的话解释每一项设置，未经你同意不做任
 | **设置** | 有文档说明、可还原的优化（游戏、电源、资源管理器、隐私、广告） | 隐藏设置、开关、窗口、剪贴板、网络 |
 | **修复** | 还原点、SFC/DISM、Sysinternals、通过 winget 安装常用软件 | 维护、更新、安全 |
 | **报告与计划** | HTML 健康报告（默认隐藏个人数据）；通过用户级计划任务自动清理（缓存将被永久删除，应用会自行重建），默认关闭 | 同样，通过用户级 LaunchAgent；超过一天的文件会移到废纸篓；若删除了 App，请手动移除 `~/Library/LaunchAgents/com.boiteaoutils.mac.autoclean.plist` |
+| **仪表板与网络** | 整体健康与警报、90 天磁盘空间历史、浅色/深色主题、通过 winget 更新所有软件、网络页面（Wi-Fi、DNS、可选测速）、电池损耗 | — |
 
 <p><img src="captures/en/windows-nettoyage.png" alt="清理" width="49%"> <img src="captures/en/windows-recherche.png" alt="文件搜索" width="49%"></p>
 <p><img src="captures/en/macos-capteurs.png" alt="macOS 传感器" width="49%"> <img src="captures/en/macos-interrupteurs-sombre.png" alt="开关（深色模式）" width="49%"></p>
