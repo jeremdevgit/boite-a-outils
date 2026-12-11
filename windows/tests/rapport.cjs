@@ -26,7 +26,7 @@ assert.equal(redact(null, who), '');
 assert.equal(redact('x'.repeat(1e6) + ' Bob', { user: 'Bob', home: '' }).endsWith(' utilisateur'), true);
 
 const data = {
-  date: '2026-12-03 10:00', version: '2.4.0', computer: 'PC-BOB', user: 'Bob', home: 'C:\\Users\\Bob', os: 'Windows 11', cpu: 'CPU <b>x</b>',
+  date: '2026-12-03 10:00', version: '2.4.1', computer: 'PC-BOB', user: 'Bob', home: 'C:\\Users\\Bob', os: 'Windows 11', cpu: 'CPU <b>x</b>',
   memory: { total: 16e9, available: 8e9 }, uptime: 3600,
   drives: [{ drive: 'C:', total: 500e9, free: 100e9 }, { drive: 'D:', total: 0, free: 0 }],
   startup: [{ name: 'App "Évil"', enabled: true, command: '"C:\\Users\\Bob\\app.exe" --x' }, { name: 'Autre', enabled: false, command: '' }],
