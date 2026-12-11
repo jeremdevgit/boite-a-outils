@@ -169,3 +169,12 @@ pub fn verify_signature(data: &[u8], sig_file: &[u8], public_key_b64: &str) -> R
 pub fn verify_embedded(data: &[u8], sig_file: &[u8]) -> Result<(), String> {
     verify_signature(data, sig_file, PUBLIC_KEY)
 }
+
+/// Trace d'une mise à jour lancée (JSON { from, to }) lue au démarrage suivant : `Some(version)`
+/// si la version courante est restée celle d'avant (l'installateur a échoué ou a été refusé).
+pub fn failed_attempt(trace: &str, current: &str) -> Option<String> {
+    let v: Value = serde_json::from_str(trace).ok()?;
+    let to = v["to"].as_str()?;
+    (parse_tag(to).is_some() && v["from"].as_str() == Some(current) && is_newer(current, to))
+        .then(|| to.to_string())
+}

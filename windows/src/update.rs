@@ -19,6 +19,8 @@ use std::time::Duration;
 
 const MAX_REDIRECTS: usize = 5;
 
+const MARKER: &str = "mise-a-jour-lancee.json";
+
 static FOUND: Mutex<Option<Release>> = Mutex::new(None);
 
 fn agent(body_secs: u64) -> ureq::Agent {
@@ -220,6 +222,13 @@ pub fn install(cancel: &AtomicBool, progress: &dyn Fn(Value)) -> Result<Value, S
     if cancel.load(Ordering::Relaxed) {
         return Err("Mise à jour annulée.".into());
     }
+    // trace de la tentative (magasin privé) : au lancement suivant, la version dit si elle a abouti
+    if let Ok(root) = crate::win::operation_data_dir() {
+        let _ = std::fs::write(
+            root.join(MARKER),
+            json!({ "from": env!("CARGO_PKG_VERSION"), "to": release.version }).to_string(),
+        );
+    }
     {
         use std::os::windows::process::CommandExt;
         std::process::Command::new(&exe)
@@ -230,4 +239,25 @@ pub fn install(cancel: &AtomicBool, progress: &dyn Fn(Value)) -> Result<Value, S
     }
     drop(held);
     Ok(json!({ "launched": true, "version": release.version }))
+}
+
+/// Résultat d'une mise à jour lancée au démarrage précédent : { failed, version } si la version
+/// n'a pas changé (installateur échoué ou refusé), sinon { failed: false }. La trace est supprimée.
+pub fn outcome() -> Value {
+    let none = json!({ "failed": false });
+    if !crate::win::is_elevated() {
+        return none;
+    }
+    let Ok(root) = crate::win::operation_data_dir() else {
+        return none;
+    };
+    let path = root.join(MARKER);
+    let Ok(text) = std::fs::read_to_string(&path) else {
+        return none;
+    };
+    let _ = std::fs::remove_file(&path);
+    match failed_attempt(&text, env!("CARGO_PKG_VERSION")) {
+        Some(to) => json!({ "failed": true, "version": to }),
+        None => none,
+    }
 }

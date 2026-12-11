@@ -63,6 +63,17 @@
     }
   }
 
+  // mise à jour lancée au démarrage précédent mais version inchangée : installateur échoué
+  bao.call('update.outcome').then(r => {
+    if (!r.failed || !/^[0-9.]+$/.test(r.version)) return;
+    const a = document.createElement('a');
+    a.href = 'https://github.com/jeremdevgit/boite-a-outils/releases/tag/v' + r.version;
+    a.target = '_blank'; a.rel = 'noopener'; a.textContent = trad('Voir la version');
+    box.hidden = false;
+    box.innerHTML = `<div class="row maj-row"><span class="note warn grow">${esc(trad("La mise à jour n'a pas pu être installée."))}</span></div>`;
+    $('.row', box).append(a);
+  }).catch(() => {});
+
   setTimeout(() => { if (auto()) check(false); }, 10000);
   setInterval(() => { if (auto()) check(false); }, 24 * 3600 * 1000);
 

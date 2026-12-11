@@ -56,6 +56,7 @@ La recherche construit un index local du dossier ou du disque choisi (le premier
 - Installée dans un dossier modifiable seulement par les administrateurs ; DLL système chargées uniquement depuis System32 ; liens externes ouverts avec vos droits, jamais en administrateur.
 - Services en ligne contactés uniquement à votre demande : catalogue Microsoft Update, live.sysinternals.com, winget, sites des fabricants, VirusTotal (empreinte d'un fichier, macOS), api.ipify.org et `networkQuality` d'Apple (macOS).
 - Mise à jour automatique (Windows) : la seule connexion ajoutée est GitHub (api.github.com, github.com, objects.githubusercontent.com), à la recherche de nouvelle version (désactivable dans Application). Chaque installateur est signé (minisign) et vérifié avant son lancement ; sans signature valide, rien n'est installé.
+- Mise à jour automatique (macOS, Sparkle) : la seule connexion ajoutée est `github.com` (désactivable dans Personnalisation › Mises à jour) ; chaque mise à jour est vérifiée par signature EdDSA avant installation.
 
 ## Compiler
 

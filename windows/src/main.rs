@@ -562,6 +562,7 @@ fn run(cmd: &str, a: &Value, cancel: &AtomicBool, progress: &(dyn Fn(Value) + Sy
         }
         // mise à jour signée : la vérification ne touche pas au disque ; l'installation n'utilise que la version trouvée
         "update.check" => update::check(),
+        "update.outcome" => Ok(update::outcome()),
         "update.install" => {
             let r = update::install(cancel, progress)?;
             post(UserEvent::Quit);

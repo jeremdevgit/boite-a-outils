@@ -240,3 +240,28 @@ fn embedded_key_is_the_published_one() {
     assert!(text.starts_with("untrusted comment: minisign public key: 2C7DC3B21020A3F0"));
     assert!(minisign_verify::PublicKey::decode(&text).is_ok());
 }
+
+#[test]
+fn failed_update_is_detected_at_next_launch() {
+    let t = r#"{"from":"2.4.1","to":"2.5.0"}"#;
+    assert_eq!(
+        failed_attempt(t, "2.4.1"),
+        Some("2.5.0".to_string()),
+        "version inchangée : échec"
+    );
+    assert_eq!(
+        failed_attempt(t, "2.5.0"),
+        None,
+        "version changée : réussie"
+    );
+    assert_eq!(failed_attempt(t, "2.6.0"), None);
+    assert_eq!(failed_attempt("pas du json", "2.4.1"), None);
+    assert_eq!(
+        failed_attempt(r#"{"from":"2.4.1","to":"<script>"}"#, "2.4.1"),
+        None
+    );
+    assert_eq!(
+        failed_attempt(r#"{"from":"2.4.1","to":"2.4.0"}"#, "2.4.1"),
+        None
+    );
+}
