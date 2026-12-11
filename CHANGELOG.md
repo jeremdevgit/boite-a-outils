@@ -1,5 +1,10 @@
 # Historique des versions
 
+## Windows 2.4.1 · macOS 1.7.0 — 2026-12-11 — Sécurité / Security (Windows)
+
+- `serde_json` 1.0.157 : corrige RUSTSEC-2026-0649, RUSTSEC-2026-0650 et RUSTSEC-2026-0659 (lecture de JSON non fiable). `serde` 1.0.230 (la 1.0.229 a été retirée). Aucune nouvelle fonctionnalité.
+- `serde_json` 1.0.157: fixes RUSTSEC-2026-0649, RUSTSEC-2026-0650 and RUSTSEC-2026-0659 (untrusted JSON parsing). `serde` 1.0.230 (1.0.229 was yanked). No new features.
+
 ## Windows 2.4.0 · macOS 1.7.0 — 2026-12-03 — Rapport et nettoyage automatique
 
 - Dépendances : cookie 0.18.3 (RUSTSEC-2026-0594), url 2.5.9, xxhash-rust 0.8.21, wry 0.58, tao 0.38, windows et windows-sys 0.101 ; `winres` (abandonné) remplacé par `winresource`.
