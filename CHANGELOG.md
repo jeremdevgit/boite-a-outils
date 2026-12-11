@@ -1,5 +1,17 @@
 # Historique des versions
 
+## Non publié
+
+- Windows : mise à jour automatique signée. Vérification 10 s après le lancement puis toutes les 24 h (désactivable dans « Application », bouton « Rechercher maintenant »), bandeau « Version X disponible » avec les nouveautés en texte brut, « Installer » / « Plus tard ». L'installateur est téléchargé dans le magasin privé protégé, sa signature minisign est vérifiée sur ce fichier (ouvert sans partage en écriture jusqu'au lancement, pas de fenêtre TOCTOU), puis il s'exécute en silencieux (`/S --relance`) et l'application repart. Refus si la signature est absente ou invalide, si la version n'est pas strictement supérieure, si le fichier dépasse 200 Mo ou si le nom du fichier diffère. Seule connexion ajoutée : GitHub.
+- CI : l'installateur est signé dans le job de publication (secrets `UPDATE_SIGNING_KEY` et `UPDATE_SIGNING_KEY_PASSWORD`) et son `.sig` est publié ; tests de la mise à jour (versions, signature, adresses, magasin protégé, jonctions).
+- Dernière installation manuelle : les versions antérieures ne contiennent pas ce système et doivent être mises à jour à la main une fois.
+
+### English
+
+- Windows: signed automatic update. Check 10 s after launch then every 24 h (can be turned off in "Application", "Check now" button), "Version X available" banner with plain-text release notes, "Install" / "Later". The installer is downloaded into the protected private store, its minisign signature is verified on that very file (held open without write sharing until launch, no TOCTOU window), then it runs silently (`/S --relance`) and the app restarts. Refused when the signature is missing or invalid, when the version is not strictly newer, when the file exceeds 200 MB or when the file name differs. Only added connection: GitHub.
+- CI: the installer is signed in the publication job (secrets `UPDATE_SIGNING_KEY` and `UPDATE_SIGNING_KEY_PASSWORD`) and its `.sig` is published; tests for the update (versions, signature, addresses, protected store, junctions).
+- Last manual install: earlier versions do not contain this system and must be updated by hand once.
+
 ## Windows 2.4.1 · macOS 1.7.0 — 2026-12-11 — Sécurité / Security (Windows)
 
 - `serde_json` 1.0.157 : corrige RUSTSEC-2026-0649, RUSTSEC-2026-0650 et RUSTSEC-2026-0659 (lecture de JSON non fiable). `serde` 1.0.230 (la 1.0.229 a été retirée). Aucune nouvelle fonctionnalité.

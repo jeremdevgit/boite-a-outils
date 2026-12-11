@@ -15,7 +15,7 @@ Only the latest release (*Releases* page) receives fixes.
 
 ## What the software guarantees
 
-- No data is sent: no telemetry, no account.
+- No data is sent: no telemetry, no account. The only connection of the automatic update (Windows) is GitHub (api.github.com, github.com, objects.githubusercontent.com); every installer is signed with minisign, downloaded into the protected private store and verified on that very file before it runs.
 - Windows: installed in a folder that only administrators can modify; system libraries loaded from System32 only; the interface can only open addresses taken from a fixed list; links opened without administrator rights.
 - macOS: the installer package always installs into /Applications, owned by the system (root).
 
@@ -43,7 +43,7 @@ Seule la dernière version publiée (page *Releases*) reçoit des correctifs.
 
 ## Ce que garantit le logiciel
 
-- Aucune donnée n'est envoyée : pas de télémétrie, pas de compte.
+- Aucune donnée n'est envoyée : pas de télémétrie, pas de compte. La seule connexion de la mise à jour automatique (Windows) est GitHub (api.github.com, github.com, objects.githubusercontent.com) ; chaque installateur est signé avec minisign, téléchargé dans le magasin privé protégé et vérifié sur ce fichier même avant d'être lancé.
 - Windows : installation dans un dossier modifiable uniquement par les administrateurs ; bibliothèques système chargées depuis System32 uniquement ; l'interface ne peut ouvrir que des adresses tirées d'une liste fixe ; liens ouverts sans droits administrateur.
 - macOS : paquet d'installation qui installe toujours dans /Applications, appartenant au système (root).
 

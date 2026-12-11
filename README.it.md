@@ -55,6 +55,7 @@ La ricerca crea un indice locale della cartella o dell'unità scelta (la prima s
 - **Nulla cambia senza conferma.** Ciò che elimini va nel Cestino quando possibile; su Windows viene proposto un punto di ripristino prima della prima modifica.
 - Installata in una cartella modificabile solo dagli amministratori; DLL di sistema caricate solo da System32; link esterni aperti con i tuoi permessi, mai come amministratore.
 - Servizi online solo su richiesta: catalogo Microsoft Update, live.sysinternals.com, winget, siti dei produttori, VirusTotal (hash di un file, macOS), api.ipify.org e `networkQuality` di Apple (macOS).
+- Aggiornamento automatico (Windows): l'unica connessione aggiunta è GitHub (api.github.com, github.com, objects.githubusercontent.com), per cercare una nuova versione (disattivabile in Applicazione). Ogni programma di installazione è firmato (minisign) e verificato prima dell'avvio; senza una firma valida non viene installato nulla.
 
 ## Compilare
 

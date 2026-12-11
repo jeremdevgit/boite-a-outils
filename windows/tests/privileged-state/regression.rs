@@ -286,3 +286,93 @@ fn hkcu_uninstaller_runs_without_administrative_authority() {
     drop(guard);
     std::fs::remove_dir_all(folder).unwrap();
 }
+
+// ── mise à jour automatique : installateur dans le magasin protégé, signature, pas de TOCTOU ──
+mod update_store_tests {
+    use super::*;
+    use crate::update_core::{ERR_SIG_BAD, ERR_SIG_MISSING};
+    use crate::update_store::{open_verified_with, ERR_LENGTH, ERR_UNTRUSTED};
+    use base64::Engine;
+
+    fn enc(s: &str) -> String {
+        base64::engine::general_purpose::STANDARD.encode(s)
+    }
+    fn signed(data: &[u8]) -> (String, Vec<u8>) {
+        let kp = minisign::KeyPair::generate_unencrypted_keypair().unwrap();
+        let sig = minisign::sign(Some(&kp.pk), &kp.sk, std::io::Cursor::new(data), Some("t"), Some("t")).unwrap();
+        (enc(&kp.pk.to_box().unwrap().to_string()), enc(&sig.into_string()).into_bytes())
+    }
+    fn protected_exe(data: &[u8]) -> (PathBuf, PathBuf) {
+        let root = program_files().join(unique());
+        install_security::prepare_private(&root).unwrap();
+        let exe = root.join("BoiteAOutils-Setup.exe");
+        std::fs::write(&exe, data).unwrap();
+        if !install_security::trusted(&exe) {
+            install_security::seal_file(&exe).unwrap();
+        }
+        (root, exe)
+    }
+
+    #[test]
+    fn signed_file_in_protected_store_is_held_against_replacement() {
+        let data = b"installateur de test".to_vec();
+        let (pk, sig) = signed(&data);
+        let (root, exe) = protected_exe(&data);
+        let held = open_verified_with(&exe, &sig, data.len() as u64, &pk).unwrap();
+        // pendant la fenêtre vérification -> lancement, rien ne peut écrire, supprimer ni renommer
+        assert!(std::fs::OpenOptions::new().write(true).open(&exe).is_err());
+        assert!(std::fs::OpenOptions::new().append(true).open(&exe).is_err());
+        assert!(std::fs::remove_file(&exe).is_err());
+        assert!(std::fs::rename(&exe, root.join("autre.exe")).is_err());
+        assert!(std::fs::write(&exe, b"remplace").is_err());
+        drop(held);
+        assert_eq!(std::fs::read(&exe).unwrap(), data);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn invalid_missing_or_mismatched_signature_refused() {
+        let data = b"installateur de test".to_vec();
+        let (pk, sig) = signed(&data);
+        let (_, other_sig) = signed(&data);
+        let (root, exe) = protected_exe(&data);
+        let len = data.len() as u64;
+        assert_eq!(open_verified_with(&exe, &other_sig, len, &pk).unwrap_err(), crate::update_core::ERR_SIG_BAD);
+        assert_eq!(open_verified_with(&exe, b"", len, &pk).unwrap_err(), ERR_SIG_MISSING);
+        assert!(open_verified_with(&exe, b"n'importe quoi", len, &pk).is_err());
+        assert_eq!(open_verified_with(&exe, &sig, len + 1, &pk).unwrap_err(), ERR_LENGTH);
+        assert_eq!(open_verified_with(&exe, &sig, 0, &pk).unwrap_err(), ERR_LENGTH);
+        // fichier modifié après la signature
+        std::fs::write(&exe, b"installateur modifie").unwrap();
+        assert_eq!(open_verified_with(&exe, &sig, 20, &pk).unwrap_err(), ERR_SIG_BAD);
+        // la clé publique du dépôt ne valide pas une signature de test
+        assert!(crate::update_store::open_verified(&exe, &sig, len).is_err());
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn unprotected_folder_and_junction_refused_even_with_valid_signature() {
+        let data = b"installateur de test".to_vec();
+        let (pk, sig) = signed(&data);
+        // dossier de l'utilisateur : modifiable hors administrateurs de confiance
+        let user = std::env::temp_dir().join(unique());
+        std::fs::create_dir(&user).unwrap();
+        let exe = user.join("BoiteAOutils-Setup.exe");
+        std::fs::write(&exe, &data).unwrap();
+        assert_eq!(open_verified_with(&exe, &sig, data.len() as u64, &pk).unwrap_err(), ERR_UNTRUSTED);
+        // jonction vers un dossier protégé : le chemin passe par un point d'analyse
+        let (root, real) = protected_exe(&data);
+        let link = user.join("jonction");
+        let script = format!("$ErrorActionPreference='Stop';New-Item -ItemType Junction -Path '{}' -Target '{}'|Out-Null", literal(&link), literal(&root));
+        let status = std::process::Command::new(win::system_tool(r"WindowsPowerShell\v1.0\powershell.exe"))
+            .args(["-NoProfile", "-NonInteractive", "-EncodedCommand", &encoded(&script)])
+            .status()
+            .unwrap();
+        assert!(status.success());
+        assert!(real.exists());
+        assert_eq!(open_verified_with(&link.join("BoiteAOutils-Setup.exe"), &sig, data.len() as u64, &pk).unwrap_err(), ERR_UNTRUSTED);
+        std::fs::remove_dir(&link).unwrap();
+        std::fs::remove_dir_all(root).unwrap();
+        std::fs::remove_dir_all(user).unwrap();
+    }
+}
