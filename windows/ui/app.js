@@ -144,7 +144,9 @@ views.home = async (v, live) => {
   const greeting = trad('Bonjour{0}', { 0: info.user ? ' ' + esc(info.user) : '' });
   v.innerHTML =`<h1 data-brut>${greeting}</h1><p class="lead">Un état rapide du PC et ce qui mérite votre attention. Rien n'est modifié sans votre accord, et tout est annulable depuis l'Historique.</p>
     ${adminNote()}
-    <div class="cards">
+    <div class="cards"><div class="card glass" id="health"><h3>Santé du PC</h3><div class="spinner"></div></div>
+      <div class="card glass" id="dk-hist"></div></div>
+    <div class="cards" style="margin-top:14px">
       <div class="card glass" id="sys"><h3>Système</h3><div class="muted small" id="sys-os">…</div><div class="small" id="sys-hw"></div>
         <div class="muted small" style="margin-top:10px">Allumé depuis ${fmtDuration(info.uptime)} · <span id="sys-act"></span></div></div>
       <div class="card glass" id="live"><h3>En direct</h3>${['cpu', 'gpu', 'mem', 'net'].map(k => `<div class="row"><span class="grow">${{ cpu: 'Processeur', gpu: 'Carte graphique', mem: 'Mémoire', net: 'Réseau' }[k]}</span><span class="size" data-live="${k}">…</span></div>${k === 'net' ? '' : `<div class="bar"><i data-bar="${k}" style="width:0"></i></div>`}`).join('')}</div>
@@ -162,6 +164,7 @@ views.home = async (v, live) => {
     $('#sys-act', v).innerHTML = s.activated ? 'Windows activé' : '<span style="color:var(--warn)">Windows non activé</span>';
   }).catch(() => { });
   quickCheck(v, live, info);
+  diskHistory(v, live);
   liveMonitor(v, live);
 };
 
@@ -191,9 +194,16 @@ function liveMonitor(v, live) {
   router.cleanup.push(() => clearInterval(id));
 }
 
-async function quickCheck(v, live, info) {
+const DASH_TTL = 3600e3;
+/** Tableau de bord : alertes (cache daté d'une heure ; les analyses ne tournent qu'à l'ouverture de l'accueil, et seulement si le cache est périmé). */
+async function quickCheck(v, live, info, force = false) {
   const recos = [];
   const add = (level, title, text, view, btn) => recos.push({ level, title, text, view, btn });
+  const cached = Amelio.cacheGet(localStorage, 'dash', Infinity, Date.now());
+  if (cached && !force) {
+    showDash(v, cached.value.recos, cached.value.at);
+    if (cached.age < DASH_TTL) return;
+  }
   for (const d of info.drives) {
     if (d.free / d.total < .12) add('bad', `Espace faible sur ${d.drive}`, `Il reste ${fmtSize(d.free)}. Windows et les jeux ralentissent quand un disque est presque plein.`, 'large', 'Trouver les fichiers lourds');
   }
@@ -227,15 +237,41 @@ async function quickCheck(v, live, info) {
       else if (d.wear >= 80) add('warn', `SSD « ${d.name} » usé à ${d.wear} %`, 'Il approche de sa fin de vie théorique : gardez des sauvegardes à jour.', 'tools', 'Voir les disques');
     }
   }
+  const drv = await ps('drivers').catch(() => null);
+  if (!live()) return;
+  if (drv) {
+    const bad = [...(drv.items || []).filter(d => d.error), ...(drv.missing || [])];
+    if (bad.length) add('warn', plural(bad.length, 'périphérique en erreur', 'périphériques en erreur'), 'Un pilote manque ou ne fonctionne pas : le périphérique peut ne pas marcher correctement.', 'drivers', 'Voir les pilotes');
+  }
+  // mises à jour logicielles : seulement ce que l'utilisateur a déjà demandé à winget (jamais d'appel réseau automatique)
+  const sw = Amelio.cacheGet(localStorage, 'swupdates', Infinity, Date.now());
+  if (sw && sw.value.count > 0) add('info', plural(sw.value.count, 'logiciel à mettre à jour', 'logiciels à mettre à jour'), `Dernière vérification : ${fmtDate(Date.now() - sw.age)}.`, 'swupdates', 'Mettre à jour');
+  for (const d of info.drives) {
+    if (d.total && d.free / d.total >= .12 && d.free < 5e9) add('warn', `Disque ${d.drive} presque plein`, `Il ne reste que ${fmtSize(d.free)}.`, 'large', 'Trouver les fichiers lourds');
+  }
   if (shortcuts?.items?.length) add('ok', plural(shortcuts.items.length, 'raccourci cassé', 'raccourcis cassés'), 'Des raccourcis pointent vers des programmes qui n\'existent plus.', 'ghosts', 'Voir les fichiers fantômes');
   if (sys?.defender && !sys.defender.realtime) add('warn', 'Protection en temps réel de Defender désactivée', 'Normal si un autre antivirus est installé. Sinon, le PC n\'est pas protégé.', null, null);
   if (info.uptime > 10 * 86400) add('info', `PC allumé depuis ${fmtDuration(info.uptime)}`, 'Redémarrer de temps en temps applique les mises à jour et libère la mémoire. (« Arrêter » ne suffit pas si le démarrage rapide est actif.)', null, null);
-  const box = $('#recos', v);
   const order = { bad: 0, warn: 1, info: 2, ok: 3 };
-  recos.sort((a, b) => order[a.level] - order[b.level]);
+  recos.sort((x, y) => order[x.level] - order[y.level]);
+  const at = Date.now();
+  Amelio.cachePut(localStorage, 'dash', { recos, at }, at);
+  showDash(v, recos, at);
+}
+
+/** Santé globale + liste « À regarder » ; `at` : date de l'analyse affichée. */
+function showDash(v, recos, at) {
+  const box = $('#recos', v);
+  if (!box) return;
+  const hs = Amelio.healthScore(recos);
+  const L = { good: ['ok', 'En bonne santé'], fair: ['warn', 'À surveiller'], bad: ['bad', 'À corriger'] }[hs.level];
+  $('#health', v).innerHTML = `<h3>Santé du PC</h3><div class="row"><b style="font-size:34px;font-weight:650">${hs.score}</b><span class="muted">/ 100</span><span class="badge ${L[0]}">${esc(trad(L[1]))}</span></div>
+    <div class="bar${hs.level === 'bad' ? ' hot' : ''}"><i style="width:${hs.score}%"></i></div>
+    <div class="muted small" style="margin-top:8px">${esc(trad('Analyse du {0}', { 0: fmtDateTime(at) }))} · <a href="#" data-refresh-dash>${esc(trad('Actualiser'))}</a></div>`;
   box.innerHTML = recos.length ? recos.map(r => `<div class="item glass"><div class="ico" style="color:var(--${r.level === 'ok' ? 'ok' : r.level})">${r.level === 'bad' ? '!' : r.level === 'warn' ? '!' : 'i'}</div><div><div class="title">${esc(r.title)}</div><div class="what">${esc(r.text)}</div></div><div class="side">${r.view ? `<button class="btn small" data-go="${r.view}">${esc(r.btn)}</button>` : ''}</div></div>`).join('')
     : '<div class="note ok">Rien à signaler : le PC est en bon état.</div>';
   box.onclick = e => { const b = e.target.closest('[data-go]'); if (b) router.go(b.dataset.go); };
+  v.onclick = e => { if (e.target.closest('[data-refresh-dash]')) { e.preventDefault(); $('#health', v).querySelector('[data-refresh-dash]').textContent = '…'; quickCheck(v, () => router.view === 'home', state.info, true); } };
 }
 
 // ── démarrage ────────────────────────────────────────────────────────────

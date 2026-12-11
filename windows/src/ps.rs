@@ -41,6 +41,8 @@ pub fn script(name: &str) -> Option<&'static str> {
         "drvcat" => include_str!("../ps/drvcat.ps1"),
         "hwplus" => include_str!("../ps/hwplus.ps1"),
         "webview2" => include_str!("../ps/webview2.ps1"),
+        "network" => include_str!("../ps/network.ps1"),
+        "battery" => include_str!("../ps/battery.ps1"),
         _ => return None,
     })
 }
@@ -91,9 +93,12 @@ fn time_limit(name: &str) -> Duration {
 
 fn is_user_scoped_operation(name: &str, args: &Value) -> bool {
     let user_key = args["key"].as_str().unwrap_or("").to_ascii_uppercase();
-    (name == "programs"
-        && matches!(args["action"].as_str(), Some("uninstall" | "stop"))
-        && (user_key.starts_with("HKEY_CURRENT_USER\\") || user_key.starts_with("HKCU:\\")))
+    // lecture seule : jeton utilisateur ; la batterie ne passe en administrateur que si Windows refuse la lecture
+    name == "network"
+        || (name == "battery" && args["admin"] != true)
+        || (name == "programs"
+            && matches!(args["action"].as_str(), Some("uninstall" | "stop"))
+            && (user_key.starts_with("HKEY_CURRENT_USER\\") || user_key.starts_with("HKCU:\\")))
         || (name == "repair"
             && matches!(
                 args["action"].as_str(),
@@ -252,16 +257,28 @@ mod tests {
     use super::*;
     #[test]
     fn user_owned_operations_run_without_admin_authority() {
-        assert!(is_user_scoped_operation("repair", &serde_json::json!({"action":"history"})));
+        assert!(is_user_scoped_operation(
+            "repair",
+            &serde_json::json!({"action":"history"})
+        ));
         for action in ["iconcache", "spotlight", "godmode"] {
-            assert!(is_user_scoped_operation("repair", &serde_json::json!({"action":action})));
+            assert!(is_user_scoped_operation(
+                "repair",
+                &serde_json::json!({"action":action})
+            ));
         }
         assert!(is_user_scoped_operation(
             "programs",
             &serde_json::json!({"action":"uninstall","key":"HKEY_CURRENT_USER\\Software\\x"})
         ));
-        assert!(!is_user_scoped_operation("repair", &serde_json::json!({"action":"wureset"})));
-        assert!(!is_user_scoped_operation("repair", &serde_json::json!({"action":"battery"})));
+        assert!(!is_user_scoped_operation(
+            "repair",
+            &serde_json::json!({"action":"wureset"})
+        ));
+        assert!(!is_user_scoped_operation(
+            "repair",
+            &serde_json::json!({"action":"battery"})
+        ));
         assert!(!is_user_scoped_operation(
             "programs",
             &serde_json::json!({"action":"uninstall","key":"HKEY_LOCAL_MACHINE\\Software\\x"})

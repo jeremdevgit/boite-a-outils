@@ -24,6 +24,7 @@ mod benchmark_file;
 mod taskbar;
 mod files;
 mod search;
+mod speedtest;
 mod disktree;
 mod install;
 mod install_security;
@@ -116,6 +117,10 @@ fn asset(path: &str) -> Option<(&'static [u8], &'static str)> {
         "appli.js" => (include_bytes!("../ui/appli.js"), "text/javascript; charset=utf-8"),
         "pure.js" => (include_bytes!("../ui/pure.js"), "text/javascript; charset=utf-8"),
         "virt.js" => (include_bytes!("../ui/virt.js"), "text/javascript; charset=utf-8"),
+        "histo.js" => (include_bytes!("../ui/histo.js"), "text/javascript; charset=utf-8"),
+        "net.js" => (include_bytes!("../ui/net.js"), "text/javascript; charset=utf-8"),
+        "bat.js" => (include_bytes!("../ui/bat.js"), "text/javascript; charset=utf-8"),
+        "logiciels.js" => (include_bytes!("../ui/logiciels.js"), "text/javascript; charset=utf-8"),
         "theme.js" => (include_bytes!("../ui/theme.js"), "text/javascript; charset=utf-8"),
         "maj.js" => (include_bytes!("../ui/maj.js"), "text/javascript; charset=utf-8"),
         "langue.js" => (include_bytes!("../ui/langue.js"), "text/javascript; charset=utf-8"),
@@ -584,6 +589,7 @@ fn run(cmd: &str, a: &Value, cancel: &AtomicBool, progress: &(dyn Fn(Value) + Sy
             Ok(r)
         }
         // mise à jour signée : la vérification ne touche pas au disque ; l'installation n'utilise que la version trouvée
+        "net.speedtest" => speedtest::run(cancel, progress),
         "disk.history" => Ok(disk_history::report()),
         "update.check" => update::check(),
         "update.outcome" => Ok(update::outcome()),
