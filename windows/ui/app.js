@@ -201,8 +201,9 @@ async function quickCheck(v, live, info, force = false) {
   const recos = [];
   const add = (level, title, text, view, btn) => recos.push({ level, title, text, view, btn });
   const cached = Amelio.cacheGet(localStorage, 'dash', Infinity, Date.now());
-  if (cached && !force && Array.isArray(cached.value?.recos) && Number.isFinite(cached.value.at)) {
-    showDash(v, cached.value.recos, cached.value.at);
+  const dash = cached && Amelio.dashCache(cached.value);
+  if (dash && !force) {
+    showDash(v, dash.recos, dash.at);
     if (cached.age < DASH_TTL) return;
   }
   for (const d of info.drives) {

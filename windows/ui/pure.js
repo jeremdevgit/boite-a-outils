@@ -64,6 +64,21 @@
   function cachePut(store, key, value, now) {
     try { store.setItem('cache:' + key, JSON.stringify({ t: now, v: value })); } catch (e) {}
   }
+  // --- cache du tableau de bord : relu depuis le dossier de données de WebView2, modifiable par
+  // l'utilisateur. Niveau dans une liste fermée, textes en chaînes, vue = identifiant simple.
+  const LEVELS = ['bad', 'warn', 'info', 'ok'];
+  function dashCache(value) {
+    if (!value || !Array.isArray(value.recos) || !Number.isFinite(value.at) || value.recos.length > 100) return null;
+    const str = (x) => (typeof x === 'string' ? x.slice(0, 500) : '');
+    return {
+      at: value.at,
+      recos: value.recos.filter((r) => r && typeof r === 'object').map((r) => ({
+        level: LEVELS.includes(r.level) ? r.level : 'info',
+        title: str(r.title), text: str(r.text), btn: str(r.btn),
+        view: typeof r.view === 'string' && /^[a-z]{1,30}$/.test(r.view) ? r.view : null,
+      })),
+    };
+  }
   // --- fenêtrage : lignes à rendre pour une liste de hauteurs variables ---
   // heights[i] = hauteur mesurée ou 0 si inconnue (estimée par `est`). Renvoie
   // { start, end, before, after, total } : lignes [start, end) à afficher, espaceurs avant et après.
@@ -81,6 +96,6 @@
     for (let i = end; i < n; i++) after += h(i);
     return { start: from, end, before, after, total: before + after };
   }
-  const api = { parseWlan, signalLevel, mbps, batteryReport, safeDrive, healthScore, cacheGet, cachePut, windowRange };
+  const api = { parseWlan, signalLevel, mbps, batteryReport, safeDrive, healthScore, cacheGet, cachePut, dashCache, windowRange };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Amelio = api;
 })(typeof window !== 'undefined' ? window : globalThis);

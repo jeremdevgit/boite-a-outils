@@ -3,6 +3,17 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const A = require(path.join(__dirname, '..', 'ui', 'pure.js'));
 
+// Cache du tableau de bord (dossier modifiable par l'utilisateur) : rien de piégé n'en sort
+{
+  const evil = { at: 5, recos: [{ level: 'bad);background:url(x)"><img src=x onerror=alert(1)>', title: 't', text: 7, view: '"><img src=x>', btn: 'b' }, null, 'x'] };
+  const d = A.dashCache(evil);
+  assert.deepEqual(d, { at: 5, recos: [{ level: 'info', title: 't', text: '', btn: 'b', view: null }] });
+  assert.equal(A.dashCache({ recos: 'x', at: 1 }), null);
+  assert.equal(A.dashCache({ recos: [], at: 'x' }), null);
+  assert.equal(A.dashCache(null), null);
+  assert.deepEqual(A.dashCache({ at: 1, recos: [{ level: 'warn', title: 'a', text: 'b', view: 'large', btn: 'c' }] }).recos[0].view, 'large');
+}
+
 // Wi-Fi : sorties localisées, sans adaptateur, déconnecté
 const fr = `
 Il y a 1 interface sur le système :
