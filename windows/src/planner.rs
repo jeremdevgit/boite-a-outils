@@ -115,6 +115,40 @@ pub fn query_args() -> Vec<String> {
         .collect()
 }
 
+/// Fréquence relue dans le XML de la tâche (`schtasks /Query /XML`, indépendant de la langue de Windows) :
+/// une seule des trois planifications doit être présente, sinon `None`. Sert aux tâches créées par une
+/// version qui n'a pas laissé de fichier de réglage.
+pub fn freq_from_xml(xml: &str) -> Option<Freq> {
+    let xml: String = xml.chars().filter(|c| *c != '\0').collect();
+    let found: Vec<Freq> = [
+        ("<ScheduleByDay", Freq::Daily),
+        ("<ScheduleByWeek", Freq::Weekly),
+        ("<ScheduleByMonth", Freq::Monthly),
+    ]
+    .iter()
+    .filter(|(tag, _)| {
+        xml.match_indices(tag)
+            .any(|(i, _)| matches!(xml[i + tag.len()..].chars().next(), Some('>' | '/' | ' ')))
+    })
+    .map(|(_, f)| *f)
+    .collect();
+    (found.len() == 1).then(|| found[0])
+}
+
+/// Exécutable visé par la tâche, relu dans le XML (`<Command>`), seulement s'il est utilisable.
+pub fn exe_from_xml(xml: &str) -> Option<String> {
+    let xml: String = xml.chars().filter(|c| *c != '\0').collect();
+    let start = xml.find("<Command>")? + "<Command>".len();
+    let end = start + xml[start..].find("</Command>")?;
+    let raw = xml[start..end]
+        .trim()
+        .trim_matches('"')
+        .replace("&amp;", "&")
+        .replace("&apos;", "'");
+    (raw.len() < 520 && !raw.contains(['<', '>', '"', '\n']) && validate_exe(&raw).is_ok())
+        .then_some(raw)
+}
+
 /// Une ligne de journal : « date \t catégorie \t libéré \t supprimés \t ignorés ».
 pub fn log_line(date: &str, id: &str, freed: u64, removed: u64, skipped: u64) -> String {
     let clean = |s: &str| s.replace(['\t', '\n', '\r'], " ");

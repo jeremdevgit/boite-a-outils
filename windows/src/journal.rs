@@ -30,6 +30,17 @@ fn read(path: &std::path::Path) -> Vec<Entry> {
         .and_then(|b| serde_json::from_slice(&b).ok())
         .unwrap_or_default()
 }
+/// Lecture plafonnée (4 Mo) : un fichier gonflé n'est jamais chargé en entier.
+fn read_capped(path: &std::path::Path) -> Vec<Entry> {
+    use std::io::Read;
+    let mut buf = Vec::new();
+    if let Ok(f) = std::fs::File::open(path) {
+        if f.take(4 << 20).read_to_end(&mut buf).is_err() {
+            return Vec::new();
+        }
+    }
+    serde_json::from_slice(&buf).unwrap_or_default()
+}
 fn legacy_display_only(mut list: Vec<Entry>) -> Vec<Entry> {
     if list.len() > 2000 {
         list.drain(..list.len() - 2000);
@@ -56,7 +67,10 @@ pub fn load() -> Vec<Entry> {
             Vec::new()
         };
     }
-    legacy_display_only(read(&crate::win::data_dir().join("historique.json")))
+    // ancien historique (dossier de l'utilisateur) : lu sous jeton utilisateur, plafonné, non fiable
+    let old = crate::win::data_dir().join("historique.json");
+    let list = crate::user_context::as_standard_user(|| read_capped(&old)).unwrap_or_default();
+    legacy_display_only(list)
 }
 
 fn save(list: &[Entry]) {

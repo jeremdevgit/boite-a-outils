@@ -24,7 +24,14 @@ pub fn data_dir() -> PathBuf {
             "BoiteAOutils"
         },
     );
-    let _ = std::fs::create_dir_all(&d);
+    // En mode élevé, le chemin dérive d'une variable d'environnement modifiable par l'utilisateur :
+    // jamais de création avec les droits administrateur (seulement sous jeton utilisateur).
+    if is_elevated() {
+        let dir = d.clone();
+        let _ = crate::user_context::as_standard_user(move || std::fs::create_dir_all(dir));
+    } else {
+        let _ = std::fs::create_dir_all(&d);
+    }
     d
 }
 
