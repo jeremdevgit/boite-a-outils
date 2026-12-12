@@ -397,11 +397,15 @@ fn webview_data_folder_is_writable_by_the_deelevated_browser_only_outside_the_pr
     assert_eq!(refused.unwrap_err().kind(), std::io::ErrorKind::PermissionDenied);
     assert!(install_security::trusted(&private));
 
-    // UAC (jeton scindé) : dossier de l'utilisateur du bureau, hors du magasin privé
+    // UAC (jeton scindé) : dossier local de l'utilisateur de l'Explorateur, hors du magasin privé,
+    // créé sous un jeton sans droits ; une jonction à sa place est refusée
+    let local = PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap());
     let name = format!("WebView2-{}", unique());
-    let dir = win::webview_data_dir_for(&name, true, true).unwrap();
+    let browser = win::WebViewBrowser::Deelevated(local.clone());
+    let dir = win::webview_data_dir_for(&name, &browser).unwrap();
     assert!(!dir.starts_with(&private), "{}", dir.display());
-    assert!(dir.is_absolute());
+    assert!(dir.starts_with(&local));
+    win::prepare_user_dir(&dir, |op| user_context::as_standard_user(op)).unwrap();
     let probe = dir.join("EBWebView").join("Local State");
     user_context::as_standard_user(|| {
         std::fs::create_dir_all(probe.parent().unwrap())?;
@@ -411,15 +415,26 @@ fn webview_data_folder_is_writable_by_the_deelevated_browser_only_outside_the_pr
     .unwrap()
     .unwrap();
     std::fs::remove_dir_all(&dir).unwrap();
+    let target = local.join(format!("cible-{}", unique()));
+    std::fs::create_dir(&target).unwrap();
+    let ps = win::system_tool(r"WindowsPowerShell\v1.0\powershell.exe");
+    assert!(std::process::Command::new(ps)
+        .args(["-NoProfile", "-NonInteractive", "-Command"])
+        .arg(format!("New-Item -ItemType Junction -Path '{}' -Target '{}' | Out-Null", literal(&dir), literal(&target)))
+        .status()
+        .unwrap()
+        .success());
+    assert!(win::prepare_user_dir(&dir, |op| user_context::as_standard_user(op)).is_err());
+    std::fs::remove_dir(&dir).unwrap();
+    std::fs::remove_dir(&target).unwrap();
 
-    // administrateur sans jeton scindé (UAC désactivé, compte Administrateur intégré) :
+    // Explorateur élevé (serveur de CI : compte Administrateur intégré, sans jeton scindé) :
     // le navigateur garde les droits, le dossier reste dans le magasin privé
-    assert_eq!(win::webview_data_dir_for(&name, true, false).unwrap(), private.join(&name));
+    let shell = win::shell_token().expect("Explorateur de la session");
+    assert_eq!(win::token_elevated(shell.0), Some(true));
+    assert_eq!(win::shell_local_appdata(shell.0), Some(local.clone()));
+    assert!(matches!(win::webview_browser().unwrap(), win::WebViewBrowser::Elevated));
+    assert_eq!(win::webview_data_dir_for(&name, &win::WebViewBrowser::Elevated).unwrap(), private.join(&name));
     // mode limité : dossier de données de l'utilisateur, comme avant
-    assert_eq!(win::webview_data_dir_for(&name, false, false).unwrap(), win::data_dir().join(&name));
-
-    // utilisateur de la session = utilisateur courant sur le serveur de CI
-    if let Some(sid) = win::session_user_sid() {
-        assert_eq!(sid, user_context::current_user_sid().unwrap());
-    }
+    assert_eq!(win::webview_data_dir_for(&name, &win::WebViewBrowser::Limited).unwrap(), win::data_dir().join(&name));
 }

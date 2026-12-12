@@ -75,39 +75,84 @@ pub fn operation_data_dir() -> Result<PathBuf, String> {
     Ok(result)
 }
 
-/// Dossier des données de WebView2 (cache et stockage de l'interface), sous-dossier `name`.
-///
-/// Il doit appartenir à l'identité sous laquelle WebView2 fait tourner son navigateur,
-/// sinon Edge affiche « ne peut pas lire ni écrire dans son répertoire de données » :
-/// - mode limité : le navigateur a le jeton de l'utilisateur → %LOCALAPPDATA%\BoiteAOutils ;
-/// - administrateur sans jeton scindé (UAC désactivé, compte Administrateur intégré) :
-///   le navigateur garde les droits administrateur → magasin privé protégé ;
-/// - administrateur via l'invite UAC (jeton scindé) : WebView2 relance son navigateur sans
-///   les droits, sous l'utilisateur du bureau (intégrité moyenne) ; le magasin privé lui est
-///   fermé → dossier local de cet utilisateur. Rien n'y est créé ni lu avec les droits
-///   administrateur : seul le navigateur dé-élevé y écrit, et le magasin privé reste fermé.
-pub fn webview_data_dir(name: &str) -> Result<PathBuf, String> {
-    let elevated = is_elevated();
-    webview_data_dir_for(name, elevated, elevated && split_token())
+/// Où tourne le navigateur de WebView2, donc qui doit pouvoir écrire son dossier de données.
+pub enum WebViewBrowser {
+    /// Mode limité : le navigateur a le jeton de l'utilisateur.
+    Limited,
+    /// Hôte élevé et Explorateur élevé (UAC désactivé, compte Administrateur intégré) :
+    /// le navigateur garde les droits administrateur.
+    Elevated,
+    /// Hôte élevé par l'invite UAC : WebView2 lance son navigateur avec le jeton de
+    /// l'Explorateur (utilisateur du bureau, sans droits). Dossier local de cet utilisateur.
+    Deelevated(PathBuf),
 }
 
-/// Choix du dossier selon l'élévation et la présence d'un jeton scindé (testable sur la CI,
-/// dont les serveurs n'ont pas de jeton scindé).
-pub fn webview_data_dir_for(name: &str, elevated: bool, split: bool) -> Result<PathBuf, String> {
-    if !elevated {
-        return Ok(data_dir().join(name));
+/// Dossier des données de WebView2 (cache et stockage de l'interface), sous-dossier `name`.
+///
+/// Il doit appartenir à l'identité sous laquelle WebView2 fait tourner son navigateur, sinon
+/// Edge affiche « ne peut pas lire ni écrire dans son répertoire de données ». Mesuré sur un
+/// serveur Windows avec UAC actif : hôte élevé (jeton scindé) → navigateur lancé avec le jeton
+/// de l'Explorateur de la session. Le magasin privé (SYSTEM + Administrateurs) n'est donc
+/// utilisable que si l'Explorateur est lui-même élevé.
+pub fn webview_data_dir(name: &str) -> Result<PathBuf, String> {
+    let browser = webview_browser()?;
+    let dir = webview_data_dir_for(name, &browser)?;
+    if let WebViewBrowser::Deelevated(_) = browser {
+        // créé sous le jeton de l'Explorateur, jamais avec les droits administrateur
+        let token = shell_token().ok_or_else(|| crate::install_security::PERMISSIONS_FAILED.to_string())?;
+        prepare_user_dir(&dir, |op| as_token(token.0, op))?;
     }
-    if !split {
-        return operation_data_dir().map(|d| d.join(name));
+    Ok(dir)
+}
+
+pub fn webview_browser() -> Result<WebViewBrowser, String> {
+    if !is_elevated() {
+        return Ok(WebViewBrowser::Limited);
     }
-    let local = session_user_sid()
-        .and_then(|sid| profile_dir(&sid))
-        .map(|p| p.join("AppData").join("Local"))
-        .or_else(|| std::env::var_os("LOCALAPPDATA").map(PathBuf::from))
-        .filter(|p| p.is_absolute())
-        .ok_or_else(|| crate::install_security::PERMISSIONS_FAILED.to_string())?;
-    // distinct du mode limité : deux fenêtres (élevée et limitée) ne partagent pas un navigateur
-    Ok(local.join(app_dir_name()).join(format!("{name}-Admin")))
+    match shell_token() {
+        Some(t) if token_elevated(t.0) == Some(false) => shell_local_appdata(t.0)
+            .map(WebViewBrowser::Deelevated)
+            .ok_or_else(|| crate::install_security::PERMISSIONS_FAILED.to_string()),
+        // Explorateur élevé, ou absent (autre shell, session sans bureau) : repli sûr,
+        // le magasin privé protégé
+        _ => Ok(WebViewBrowser::Elevated),
+    }
+}
+
+/// Choix du dossier (testable sur la CI, où l'Explorateur est élevé).
+pub fn webview_data_dir_for(name: &str, browser: &WebViewBrowser) -> Result<PathBuf, String> {
+    match browser {
+        WebViewBrowser::Limited => Ok(data_dir().join(name)),
+        WebViewBrowser::Elevated => operation_data_dir().map(|d| d.join(name)),
+        // distinct du mode limité : deux fenêtres (élevée et limitée) ne partagent pas un navigateur
+        WebViewBrowser::Deelevated(local) if local.is_absolute() => {
+            Ok(local.join(app_dir_name()).join(format!("{name}-Admin")))
+        }
+        WebViewBrowser::Deelevated(_) => Err(crate::install_security::PERMISSIONS_FAILED.into()),
+    }
+}
+
+/// Crée `dir` sous l'identité fournie (`run_as`), puis vérifie qu'aucun élément du chemin
+/// n'est un point d'analyse (jonction, lien) : WebView2 n'a ensuite plus rien à créer depuis
+/// le processus élevé, et une jonction déposée par l'utilisateur est refusée.
+pub fn prepare_user_dir(
+    dir: &Path,
+    run_as: impl FnOnce(&mut dyn FnMut() -> std::io::Result<()>) -> std::io::Result<std::io::Result<()>>,
+) -> Result<(), String> {
+    let target = dir.to_path_buf();
+    let mut create = || std::fs::create_dir_all(&target);
+    run_as(&mut create)
+        .and_then(|r| r)
+        .map_err(|_| crate::install_security::PERMISSIONS_FAILED.to_string())?;
+    // depuis le dossier de l'application (…\BoiteAOutils) jusqu'au dossier WebView2
+    for p in [dir, dir.parent().unwrap_or(dir)] {
+        use std::os::windows::fs::MetadataExt;
+        let m = std::fs::symlink_metadata(p).map_err(|_| crate::install_security::UNSAFE_DIRECTORY.to_string())?;
+        if !m.is_dir() || m.file_attributes() & 0x400 != 0 {
+            return Err(crate::install_security::UNSAFE_DIRECTORY.into());
+        }
+    }
+    Ok(())
 }
 
 fn app_dir_name() -> &'static str {
@@ -118,98 +163,86 @@ fn app_dir_name() -> &'static str {
     }
 }
 
-/// Vrai si le processus est élevé par l'invite UAC (jeton lié non élevé disponible).
-fn split_token() -> bool {
-    use windows_sys::Win32::Foundation::CloseHandle;
-    use windows_sys::Win32::Security::{GetTokenInformation, TokenElevationType, TokenElevationTypeFull, TOKEN_QUERY};
-    use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
-    let mut token = std::ptr::null_mut();
-    if unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) } == 0 {
-        return false;
+/// Jeton (lecture, emprunt) d'un processus, fermé automatiquement.
+pub struct Token(pub windows_sys::Win32::Foundation::HANDLE);
+impl Drop for Token {
+    fn drop(&mut self) {
+        unsafe { windows_sys::Win32::Foundation::CloseHandle(self.0) };
     }
-    let mut kind: i32 = 0;
+}
+
+/// Jeton de l'Explorateur de la session (celui que WebView2 donne à son navigateur).
+pub fn shell_token() -> Option<Token> {
+    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::Security::{TOKEN_DUPLICATE, TOKEN_IMPERSONATE, TOKEN_QUERY};
+    use windows_sys::Win32::System::Threading::{OpenProcess, OpenProcessToken, PROCESS_QUERY_LIMITED_INFORMATION};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GetShellWindow, GetWindowThreadProcessId};
+    let hwnd = unsafe { GetShellWindow() };
+    if hwnd.is_null() {
+        return None;
+    }
+    let mut pid = 0;
+    unsafe { GetWindowThreadProcessId(hwnd, &mut pid) };
+    if pid == 0 {
+        return None;
+    }
+    let process = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) };
+    if process.is_null() {
+        return None;
+    }
+    let mut token = std::ptr::null_mut();
+    let ok = unsafe { OpenProcessToken(process, TOKEN_QUERY | TOKEN_IMPERSONATE | TOKEN_DUPLICATE, &mut token) };
+    unsafe { CloseHandle(process) };
+    (ok != 0 && !token.is_null()).then_some(Token(token))
+}
+
+/// Vrai si le jeton est élevé (Administrateurs actif), faux s'il est filtré ou standard.
+pub fn token_elevated(token: windows_sys::Win32::Foundation::HANDLE) -> Option<bool> {
+    use windows_sys::Win32::Security::{GetTokenInformation, TokenElevation, TOKEN_ELEVATION};
+    let mut e = TOKEN_ELEVATION { TokenIsElevated: 0 };
     let mut len = 0;
     let ok = unsafe {
-        GetTokenInformation(
-            token,
-            TokenElevationType,
-            (&mut kind as *mut i32).cast(),
-            std::mem::size_of::<i32>() as u32,
-            &mut len,
-        )
+        GetTokenInformation(token, TokenElevation, (&mut e as *mut TOKEN_ELEVATION).cast(), std::mem::size_of::<TOKEN_ELEVATION>() as u32, &mut len)
     };
-    unsafe {
-        CloseHandle(token);
-    }
-    ok != 0 && kind == TokenElevationTypeFull
+    (ok != 0).then_some(e.TokenIsElevated != 0)
 }
 
-/// SID de l'utilisateur ouvert sur le bureau de cette session. Il diffère du compte élevé
-/// quand un utilisateur standard saisit les identifiants d'un administrateur, ou avec la
-/// « Protection administrateur » de Windows 11 (compte administrateur distinct).
-pub fn session_user_sid() -> Option<String> {
-    use windows_sys::Win32::Security::{LookupAccountNameW, SID_NAME_USE};
-    use windows_sys::Win32::System::RemoteDesktop::{
-        WTSDomainName, WTSFreeMemory, WTSQuerySessionInformationW, WTSUserName,
-        WTS_CURRENT_SERVER_HANDLE, WTS_CURRENT_SESSION, WTS_INFO_CLASS,
-    };
-    fn query(class: WTS_INFO_CLASS) -> Option<String> {
-        let mut buf = std::ptr::null_mut();
-        let mut bytes = 0;
-        if unsafe {
-            WTSQuerySessionInformationW(WTS_CURRENT_SERVER_HANDLE, WTS_CURRENT_SESSION, class, &mut buf, &mut bytes)
-        } == 0
-            || buf.is_null()
-        {
-            return None;
-        }
-        let units = (bytes as usize / 2).min(1024);
-        let slice = unsafe { std::slice::from_raw_parts(buf, units) };
-        let text = String::from_utf16_lossy(&slice[..slice.iter().position(|c| *c == 0).unwrap_or(units)]);
-        unsafe { WTSFreeMemory(buf.cast()) };
-        Some(text)
-    }
-    let user = query(WTSUserName).filter(|u| !u.is_empty())?;
-    let domain = query(WTSDomainName).unwrap_or_default();
-    let account = w(&if domain.is_empty() { user } else { format!("{domain}\\{user}") });
-    let (mut sid_len, mut dom_len, mut kind): (u32, u32, SID_NAME_USE) = (0, 0, 0);
-    unsafe {
-        LookupAccountNameW(std::ptr::null(), account.as_ptr(), std::ptr::null_mut(), &mut sid_len, std::ptr::null_mut(), &mut dom_len, &mut kind);
-    }
-    if sid_len == 0 || sid_len > 256 || dom_len > 1024 {
+/// %LOCALAPPDATA% de l'utilisateur du jeton (suit un dossier déplacé, comptes de domaine ou Entra).
+pub fn shell_local_appdata(token: windows_sys::Win32::Foundation::HANDLE) -> Option<PathBuf> {
+    use windows_sys::Win32::System::Com::CoTaskMemFree;
+    let mut p = std::ptr::null_mut();
+    let hr = unsafe { SHGetKnownFolderPath(&FOLDERID_LocalAppData, 0, token, &mut p) };
+    if hr != 0 || p.is_null() {
         return None;
     }
-    let mut sid = vec![0u8; sid_len as usize];
-    let mut dom = vec![0u16; dom_len.max(1) as usize];
-    if unsafe {
-        LookupAccountNameW(std::ptr::null(), account.as_ptr(), sid.as_mut_ptr().cast(), &mut sid_len, dom.as_mut_ptr(), &mut dom_len, &mut kind)
-    } == 0
-    {
-        return None;
+    let mut n = 0;
+    while unsafe { *p.add(n) } != 0 {
+        n += 1;
     }
-    unsafe { crate::user_context::sid_text(sid.as_mut_ptr().cast()) }.ok()
-}
-
-/// Dossier de profil d'un compte, lu dans HKLM (non modifiable par l'utilisateur ;
-/// une valeur REG_EXPAND_SZ y est développée par RegGetValueW).
-fn profile_dir(sid: &str) -> Option<PathBuf> {
-    use windows_sys::Win32::System::Registry::{RegGetValueW, HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ};
-    if !sid.starts_with("S-1-") || !sid.bytes().all(|b| b.is_ascii_digit() || b == b'-' || b == b'S') {
-        return None;
-    }
-    let key = w(&format!(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList\{sid}"));
-    let value = w("ProfileImagePath");
-    let mut buf = vec![0u16; 1024];
-    let mut size = (buf.len() * 2) as u32;
-    if unsafe {
-        RegGetValueW(HKEY_LOCAL_MACHINE, key.as_ptr(), value.as_ptr(), RRF_RT_REG_SZ, std::ptr::null_mut(), buf.as_mut_ptr().cast(), &mut size)
-    } != 0
-    {
-        return None;
-    }
-    let n = buf.iter().position(|c| *c == 0).unwrap_or(buf.len());
-    let path = PathBuf::from(String::from_utf16_lossy(&buf[..n]));
+    let path = PathBuf::from(String::from_utf16_lossy(unsafe { std::slice::from_raw_parts(p, n) }));
+    unsafe { CoTaskMemFree(p.cast()) };
     path.is_absolute().then_some(path)
+}
+
+/// Exécute `op` en empruntant l'identité du jeton (moins privilégié que le processus).
+pub fn as_token(
+    token: windows_sys::Win32::Foundation::HANDLE,
+    op: &mut dyn FnMut() -> std::io::Result<()>,
+) -> std::io::Result<std::io::Result<()>> {
+    use windows_sys::Win32::Security::{ImpersonateLoggedOnUser, RevertToSelf};
+    if unsafe { ImpersonateLoggedOnUser(token) } == 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    struct Revert;
+    impl Drop for Revert {
+        fn drop(&mut self) {
+            if unsafe { RevertToSelf() } == 0 {
+                std::process::abort();
+            }
+        }
+    }
+    let _revert = Revert;
+    Ok(op())
 }
 
 /// Lecteur de Windows, sans barre oblique (« C: » le plus souvent).
