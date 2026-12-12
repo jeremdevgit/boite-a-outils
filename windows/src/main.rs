@@ -407,14 +407,14 @@ fn main() {
         .expect("fenêtre");
     dark_title_bar(window.hwnd() as isize);
 
-    let webview_dir = match win::operation_data_dir() {
-        Ok(dir) => dir.join("WebView2-App"),
+    let webview_dir = match win::webview_data_dir("WebView2-App") {
+        Ok(dir) => dir,
         Err(e) => {
-            runtime::webview_failed(&e);
+            runtime::webview_failed(&e, None);
             return;
         }
     };
-    let mut ctx = wry::WebContext::new(Some(webview_dir));
+    let mut ctx = wry::WebContext::new(Some(webview_dir.clone()));
     let ipc_proxy = proxy.clone();
     let png = icon_png();
     let webview = WebViewBuilder::new_with_web_context(&mut ctx)
@@ -449,7 +449,7 @@ fn main() {
         .build(&window);
     let webview = match webview {
         Ok(w) => w,
-        Err(e) => return runtime::webview_failed(&e),
+        Err(e) => return runtime::webview_failed(&e, Some(&webview_dir)),
     };
 
     let mut shown = false;
