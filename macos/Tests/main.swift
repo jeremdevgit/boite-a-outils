@@ -166,8 +166,13 @@ let info = SystemInfo.collect()
 check("tableau de bord", info.memTotal > 0 && info.diskTotal > 0 && !info.osVersion.isEmpty)
 // Ignoré proprement sur un Mac sans batterie (Mac de bureau, runner CI) : capacités nulles.
 if let b = BatteryModel.read(), b.designMAh > 0 { check("batterie", b.designMAh > 0 && b.fullMAh > 0 && b.cycles >= 0, "\(b)") }
-check("capteurs SMC", !Sensors.readAll().isEmpty)
-check("ports USB-C lisibles", !PortsModel.readPorts().isEmpty)
+// Capteurs et ports USB-C n'existent pas dans une machine virtuelle (runners CI) : tests ignorés proprement.
+var vmFlag: Int32 = 0; var vmSize = MemoryLayout<Int32>.size
+let inVM = sysctlbyname("kern.hv_vmm_present", &vmFlag, &vmSize, nil, 0) == 0 && vmFlag == 1
+if inVM { print("  - capteurs SMC et ports USB-C ignorés (machine virtuelle)") } else {
+    check("capteurs SMC", !Sensors.readAll().isEmpty)
+    check("ports USB-C lisibles", !PortsModel.readPorts().isEmpty)
+}
 let disks = DisksModel(); disks.load()
 check("disques et volumes", waitFor { !disks.disks.isEmpty && !disks.volumes.isEmpty })
 disks.testVolume = URL(fileURLWithPath: "/"); disks.testSizeMB = 256
