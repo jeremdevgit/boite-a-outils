@@ -89,3 +89,38 @@ const mixed = [100, 0, 20, 0, 40];
 r = A.windowRange(mixed, 50, 120, 60, 0);
 assert.deepEqual([r.start, r.end], [1, 4]);
 console.log('ameliorations.cjs : OK');
+
+// --- Non-régression sécurité : données non fiables dans l'interface (WebView élevée) ---
+{
+  const fs = require('node:fs'), vm = require('node:vm');
+  const ui = path.join(__dirname, '..', 'ui');
+  // filterSelect échappe la valeur ET le texte (nom de disque venu d'un fichier modifiable)
+  const app = fs.readFileSync(path.join(ui, 'app.js'), 'utf8').split('\n');
+  const grab = start => app.find(l => l.startsWith(start));
+  const ctx = {};
+  vm.runInNewContext(`${grab('const esc =')}\n${grab('const filterSelect =')}\nout = filterSelect('x', 'L', [['"><img src=x onerror=alert(1)>', '<b>t</b>'], [0, 'ok']]);`, ctx);
+  assert.ok(!/<img|<b>/.test(ctx.out), ctx.out);
+  assert.ok(ctx.out.includes('value="&quot;&gt;&lt;img src=x onerror=alert(1)&gt;"'));
+  // nom de disque : « C: » seulement
+  for (const ok of ['C:', 'z:'.toUpperCase()]) assert.equal(A.safeDrive(ok), true);
+  for (const bad of ['', 'c:', 'C:\\', '"><img src=x onerror=alert(1)>', 'CC:', null, 5, { toString: () => 'C:' }]) assert.equal(A.safeDrive(bad), false, String(bad));
+  // batterie : la charge n'est acceptée que comme entier de 0 à 100
+  assert.equal(A.batteryReport({ present: true, design: 5e4, full: 4e4, charge: 87 }).charge, 87);
+  for (const bad of ['<img src=x onerror=alert(1)>', '87', 87.5, -1, 101, NaN, null, undefined, {}]) assert.equal(A.batteryReport({ present: true, design: 5e4, full: 4e4, charge: bad }).charge, null, String(bad));
+  // bat.js n'utilise plus la charge brute dans un gabarit HTML
+  assert.ok(!/\$\{raw\.charge\}/.test(fs.readFileSync(path.join(ui, 'bat.js'), 'utf8')));
+  // CSP : pas de script inline ni de gestionnaire d'événement inline, pas de 'unsafe-inline' pour les scripts
+  const html = fs.readFileSync(path.join(ui, 'index.html'), 'utf8');
+  const csp = /Content-Security-Policy" content="([^"]+)"/.exec(html)[1];
+  const scriptSrc = /(?:^|; )script-src ([^;]+)/.exec(csp)[1];
+  assert.equal(scriptSrc, "'self'");
+  assert.ok(!/<script(?![^>]*\ssrc=)[^>]*>/i.test(html), 'script inline');
+  assert.ok(!/\son[a-z]+\s*=/i.test(html), 'gestionnaire inline');
+  // le stockage de l'historique et des étiquettes USB suit le dossier privé en mode administrateur
+  const src = n => fs.readFileSync(path.join(__dirname, '..', 'src', n), 'utf8');
+  for (const f of ['disk_history_store.rs', 'usb.rs']) {
+    const code = src(f).split('\n').filter(l => !l.trim().startsWith('//')).join('\n');
+    assert.ok(!/win::data_dir\(\)/.test(code), f + ' écrit dans %LOCALAPPDATA% en mode élevé');
+    assert.ok(/operation_data_dir\(\)/.test(code), f);
+  }
+}

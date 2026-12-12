@@ -85,3 +85,22 @@ fn days_to_full_trend() {
     // disque déjà plein
     assert_eq!(days_to_full(&[(0, 8, 10), (DAY * 3, 9, 10), (DAY * 6, 10, 10)]), Some(0));
 }
+
+#[test]
+fn drive_names_from_the_user_file_are_validated() {
+    assert!(valid_drive_name("C:"));
+    assert!(valid_drive_name("z:"));
+    for bad in ["", "C", "C:\\", "<img src=x onerror=alert(1)>", "\"><svg>", "CC:", ":C", "é:"] {
+        assert!(!valid_drive_name(bad), "{bad}");
+    }
+    // lecture : un nom piégé est écarté, les autres disques restent
+    let json = r#"{"samples":[{"t":100,"d":[{"n":"<img src=x onerror=alert(1)>","t":10,"f":5},{"n":"C:","t":10,"f":5}]}]}"#;
+    let h = parse(json);
+    assert_eq!(h.len(), 1);
+    assert_eq!(h[0].drives.len(), 1);
+    assert_eq!(h[0].drives[0].name, "C:");
+    // écriture : même filtre
+    let h = record(vec![], 1000, vec![d("\"><x>", 10, 5), d("D:", 10, 5)]);
+    assert_eq!(h[0].drives.len(), 1);
+    assert_eq!(record(vec![], 1000, vec![d("\"><x>", 10, 5)]).len(), 0);
+}

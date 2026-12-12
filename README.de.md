@@ -55,8 +55,8 @@ Die Dateisuche erstellt einen lokalen Index des gewählten Ordners oder Laufwerk
 - **Keine Telemetrie, kein Konto, keine Werbung.** Alles wird auf dem Computer analysiert.
 - **Nichts ändert sich ohne Bestätigung.** Gelöschtes landet nach Möglichkeit im Papierkorb; unter Windows wird vor der ersten Änderung ein Wiederherstellungspunkt angeboten.
 - Installiert in einem Ordner, den nur Administratoren ändern können; System-DLLs nur aus System32; externe Links werden mit deinen Rechten geöffnet, nie als Administrator.
-- Online-Dienste nur auf Anfrage: Microsoft-Update-Katalog, live.sysinternals.com, winget, Herstellerseiten, VirusTotal (Hash einer Datei, macOS), api.ipify.org und Apples `networkQuality` (macOS).
-- Automatisches Update (Windows): Die einzige zusätzliche Verbindung geht zu GitHub (api.github.com, github.com, objects.githubusercontent.com), um nach einer neuen Version zu suchen (unter Anwendung abschaltbar). Jedes Installationsprogramm ist signiert (minisign) und wird vor dem Start geprüft; ohne gültige Signatur wird nichts installiert.
+- Online-Dienste nur auf Anfrage: Microsoft-Update-Katalog, live.sysinternals.com, winget, Herstellerseiten, VirusTotal (Hash einer Datei, macOS), api.ipify.org, speed.cloudflare.com (Windows) und Apples `networkQuality` (macOS).
+- Automatisches Update (Windows): Die einzige zusätzliche Verbindung geht zu GitHub (api.github.com, github.com, objects.githubusercontent.com, release-assets.githubusercontent.com), um nach einer neuen Version zu suchen (unter Anwendung abschaltbar). Jedes Installationsprogramm ist signiert (minisign) und wird vor dem Start geprüft; ohne gültige Signatur wird nichts installiert.
 - Automatische Updates (macOS, Sparkle): Die einzige neue Verbindung ist `github.com` (abschaltbar unter Anpassen › Updates); jedes Update wird vor der Installation per EdDSA-Signatur geprüft.
 
 ## Selbst bauen

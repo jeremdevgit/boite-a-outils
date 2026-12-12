@@ -39,8 +39,12 @@
     const wear = known ? Math.max(0, Math.min(100, Math.round((1 - full / design) * 1000) / 10)) : null;
     const cycles = raw.cycles > 0 ? +raw.cycles : null;
     const health = wear == null ? 'unknown' : wear < 10 ? 'good' : wear < 25 ? 'fair' : wear < 40 ? 'worn' : 'bad';
-    return { present: true, design: known ? design : null, full: known ? full : null, wear, cycles, health };
+    // la charge vient d'un script exécuté sous jeton utilisateur : entier de 0 à 100, sinon rien
+    const charge = Number.isInteger(raw.charge) && raw.charge >= 0 && raw.charge <= 100 ? raw.charge : null;
+    return { present: true, design: known ? design : null, full: known ? full : null, wear, cycles, health, charge };
   }
+  // --- nom de disque : « C: » seulement (l'historique est un fichier modifiable par l'utilisateur) ---
+  const safeDrive = d => typeof d === 'string' && /^[A-Z]:$/.test(d);
   // --- santé globale : alertes { level: bad|warn|info|ok } → note sur 100 ---
   function healthScore(alerts) {
     const cost = { bad: 25, warn: 10, info: 3, ok: 0 };
@@ -77,6 +81,6 @@
     for (let i = end; i < n; i++) after += h(i);
     return { start: from, end, before, after, total: before + after };
   }
-  const api = { parseWlan, signalLevel, mbps, batteryReport, healthScore, cacheGet, cachePut, windowRange };
+  const api = { parseWlan, signalLevel, mbps, batteryReport, safeDrive, healthScore, cacheGet, cachePut, windowRange };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Amelio = api;
 })(typeof window !== 'undefined' ? window : globalThis);

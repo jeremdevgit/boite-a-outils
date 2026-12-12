@@ -8,7 +8,7 @@ async function diskHistory(v, live) {
   let r;
   try { r = await bao.call('disk.history'); } catch { box.hidden = true; return; }
   if (!live()) return;
-  const drives = (r.drives || []).filter(d => d.points.length);
+  const drives = (r.drives || []).filter(d => Amelio.safeDrive(d.drive) && Array.isArray(d.points) && d.points.length);
   if (!drives.length) { box.innerHTML = `<h3>Espace disque (90 jours)</h3><div class="muted small">${esc(trad('Le suivi commence aujourd\'hui : revenez dans quelques jours.'))}</div>`; return; }
   box.innerHTML = `<div class="row"><h3 class="grow" style="margin:0">Espace disque (90 jours)</h3>${drives.length > 1 ? filterSelect('dk-pick', 'Disque', drives.map(d => [d.drive, d.drive])) : `<b>${esc(drives[0].drive)}</b>`}</div><div id="dk-chart"></div><div class="small" id="dk-note"></div>`;
   const draw = name => {

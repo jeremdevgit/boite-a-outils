@@ -25,6 +25,13 @@ pub struct Sample {
 }
 
 /// Lit le fichier ; un fichier absent, vide ou abîmé donne un historique vide (jamais d'erreur).
+/// Nom de disque accepté : une lettre et deux-points (« C: »). Le fichier d'historique est modifiable
+/// par l'utilisateur : tout autre nom est écarté à la lecture comme à l'écriture.
+pub fn valid_drive_name(name: &str) -> bool {
+    let b = name.as_bytes();
+    b.len() == 2 && b[0].is_ascii_alphabetic() && b[1] == b':'
+}
+
 pub fn parse(text: &str) -> Vec<Sample> {
     let Ok(v) = serde_json::from_str::<Value>(text) else {
         return vec![];
@@ -46,7 +53,7 @@ pub fn parse(text: &str) -> Vec<Sample> {
                         free,
                     })
                 })
-                .filter(|d| !d.name.is_empty())
+                .filter(|d| valid_drive_name(&d.name))
                 .collect();
             Some(Sample { time, drives })
         })
@@ -65,7 +72,7 @@ pub fn record(mut history: Vec<Sample>, now: u64, drives: Vec<Drive>) -> Vec<Sam
     history.retain(|s| s.time <= now && now - s.time <= DAYS * 86400);
     let drives: Vec<Drive> = drives
         .into_iter()
-        .filter(|d| d.total > 0 && d.free <= d.total)
+        .filter(|d| d.total > 0 && d.free <= d.total && valid_drive_name(&d.name))
         .collect();
     if drives.is_empty() {
         return history;

@@ -63,7 +63,7 @@ const confirmAction = async (title, html, ok = 'Continuer', danger = false) => (
 
 const filterNorm = s => String(s ?? '').normalize('NFKD').replace(/\p{M}/gu, '').toLocaleLowerCase(LOCALE);
 const filterMatch = (q, ...parts) => !q || filterNorm(parts.map(x => `${x ?? ''} ${tradTexte(String(x ?? '')) || ''}`).join(' ')).includes(filterNorm(q));
-const filterSelect = (id, label, options) => `<select class="field" id="${id}" aria-label="${esc(label)}">${options.map(([value, text]) => `<option value="${value}">${esc(text)}</option>`).join('')}</select>`;
+const filterSelect = (id, label, options) => `<select class="field" id="${id}" aria-label="${esc(label)}">${options.map(([value, text]) => `<option value="${esc(String(value))}">${esc(text)}</option>`).join('')}</select>`;
 const sizeFilter = id => filterSelect(id, 'Taille minimale', [[0, 'Toutes les tailles'], [10e6, 'Plus de 10 Mo'], [100e6, 'Plus de 100 Mo'], [1e9, 'Plus de 1 Go']]);
 
 // ── communication avec le code natif ────────────────────────────────────

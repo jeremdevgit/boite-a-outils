@@ -876,7 +876,8 @@ fn run(cmd: &str, a: &Value, cancel: &AtomicBool, progress: &(dyn Fn(Value) + Sy
             let id = a["id"].as_str().unwrap_or("");
             let r = winget::upgrade(id, cancel, &|l| progress(json!({ "line": l })))?;
             let name = a["name"].as_str().unwrap_or(id);
-            journal::add(&format!("Logiciel mis à jour : {name}"), r["message"].as_str().unwrap_or(""), "", Value::Null);
+            let title = if r["ok"].as_bool() == Some(true) { format!("Logiciel mis à jour : {name}") } else { format!("Échec de la mise à jour : {name}") };
+            journal::add(&title, r["message"].as_str().unwrap_or(""), "", Value::Null);
             Ok(r)
         }
         "winget.upgradeAll" => {

@@ -16,7 +16,7 @@ views.battery = async (v, live) => {
   if (!b.present) { body.innerHTML = `<div class="note info">${esc(trad("Ce PC n'a pas de batterie (PC de bureau) : rien à mesurer."))}</div>`; return; }
   if (b.wear == null) {
     body.innerHTML = `<div class="note warn">${esc(trad(raw.denied ? "Windows refuse la lecture de la capacité de la batterie sans droits administrateur. Relancez la Boîte à outils en administrateur." : "Ce PC ne fournit pas la capacité d'origine de la batterie : l'usure ne peut pas être calculée."))}</div>
-      <div class="card glass">${raw.charge != null ? `${esc(trad('Charge actuelle'))} : <b>${raw.charge} %</b>` : ''}</div>`;
+      <div class="card glass">${b.charge != null ? `${esc(trad('Charge actuelle'))} : <b>${b.charge} %</b>` : ''}</div>`;
     return;
   }
   const wh = x => nf1.format(x / 1000) + ' Wh';
@@ -27,6 +27,6 @@ views.battery = async (v, live) => {
       <div class="bar${b.wear >= 40 ? ' hot' : ''}"><i style="width:${Math.min(100, b.wear)}%"></i></div></div>
     <div class="card glass"><h3>Capacité</h3><div class="row"><span class="grow">Capacité d'origine</span><b>${wh(b.design)}</b></div><div class="row"><span class="grow">Capacité actuelle (pleine charge)</span><b>${wh(b.full)}</b></div>
       <div class="bar"><i style="width:${Math.min(100, b.full / b.design * 100).toFixed(1)}%"></i></div></div>
-    <div class="card glass"><h3>Utilisation</h3><div class="row"><span class="grow">Cycles de charge</span><b>${b.cycles ?? '—'}</b></div>${raw.charge != null ? `<div class="row"><span class="grow">Charge actuelle</span><b>${raw.charge} %</b></div>` : ''}</div></div>
+    <div class="card glass"><h3>Utilisation</h3><div class="row"><span class="grow">Cycles de charge</span><b>${b.cycles ?? '—'}</b></div>${b.charge != null ? `<div class="row"><span class="grow">Charge actuelle</span><b>${b.charge} %</b></div>` : ''}</div></div>
     <p class="muted">${esc(trad(TIP[b.health]))}</p>`;
 };

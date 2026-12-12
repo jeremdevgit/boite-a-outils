@@ -55,8 +55,8 @@ Boîte à outils は各設定をわかりやすい言葉で説明し、同意な
 - **テレメトリーなし、アカウント不要、広告なし。** 解析はすべてパソコン上で行われます。
 - **確認なしには何も変更しません。** 削除したものは可能な限りごみ箱へ。Windows では最初の変更の前に復元ポイントの作成を提案します。
 - 管理者しか変更できないフォルダーにインストール。システム DLL は System32 からのみ読み込み、外部リンクは管理者ではなくユーザー権限で開きます。
-- オンラインサービスへの接続は依頼したときだけ：Microsoft Update カタログ、live.sysinternals.com、winget、メーカーのサイト、VirusTotal（ファイルのハッシュ、macOS）、api.ipify.org と Apple の `networkQuality`（macOS）。
-- 自動更新（Windows）：追加される接続先は GitHub（api.github.com、github.com、objects.githubusercontent.com）のみで、新しいバージョンの確認に使います（「アプリ」で無効にできます）。インストーラーはすべて署名（minisign）され、実行前に検証されます。有効な署名がなければ何もインストールされません。
+- オンラインサービスへの接続は依頼したときだけ：Microsoft Update カタログ、live.sysinternals.com、winget、メーカーのサイト、VirusTotal（ファイルのハッシュ、macOS）、api.ipify.org、speed.cloudflare.com（Windows） と Apple の `networkQuality`（macOS）。
+- 自動更新（Windows）：追加される接続先は GitHub（api.github.com、github.com、objects.githubusercontent.com、release-assets.githubusercontent.com）のみで、新しいバージョンの確認に使います（「アプリ」で無効にできます）。インストーラーはすべて署名（minisign）され、実行前に検証されます。有効な署名がなければ何もインストールされません。
 - 自動アップデート（macOS、Sparkle）：追加される接続先は `github.com` のみです（「カスタマイズ › アップデート」でオフにできます）。すべてのアップデートはインストール前に EdDSA 署名で検証されます。
 
 ## ソースからビルド

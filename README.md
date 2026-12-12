@@ -55,8 +55,8 @@ File search builds a local index of the folder or drive you choose (the first sc
 - **No telemetry, no account, no ads.** Everything is analyzed on the computer.
 - **Nothing changes without confirmation.** Deletions go to the Recycle Bin / Trash when possible; a restore point is offered before the first change on Windows.
 - Installed in a folder only administrators can modify; system DLLs loaded only from System32; external links opened with your rights, never as administrator.
-- Online services are contacted only when you ask: Microsoft Update catalog, live.sysinternals.com, winget, manufacturers' sites, VirusTotal (a file hash, macOS), api.ipify.org and Apple's `networkQuality` (macOS).
-- Automatic update (Windows): the only added connection is GitHub (api.github.com, github.com, objects.githubusercontent.com), to look for a new version (can be turned off in Application). Every installer is signed (minisign) and verified before it runs; without a valid signature nothing is installed.
+- Online services are contacted only when you ask: Microsoft Update catalog, live.sysinternals.com, winget, manufacturers' sites, VirusTotal (a file hash, macOS), api.ipify.org, speed.cloudflare.com (Windows) and Apple's `networkQuality` (macOS).
+- Automatic update (Windows): the only added connection is GitHub (api.github.com, github.com, objects.githubusercontent.com, release-assets.githubusercontent.com), to look for a new version (can be turned off in Application). Every installer is signed (minisign) and verified before it runs; without a valid signature nothing is installed.
 - Automatic updates (macOS, Sparkle): the only added connection is `github.com` (can be turned off in Customize › Updates); every update is verified by an EdDSA signature before installation.
 
 ## Build from source
