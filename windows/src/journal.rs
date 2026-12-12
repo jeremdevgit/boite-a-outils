@@ -30,16 +30,12 @@ fn read(path: &std::path::Path) -> Vec<Entry> {
         .and_then(|b| serde_json::from_slice(&b).ok())
         .unwrap_or_default()
 }
-/// Lecture plafonnée (4 Mo) : un fichier gonflé n'est jamais chargé en entier.
+/// Ancien fichier plafonné (4 Mo) : au-delà, ignoré sans être lu.
 fn read_capped(path: &std::path::Path) -> Vec<Entry> {
-    use std::io::Read;
-    let mut buf = Vec::new();
-    if let Ok(f) = std::fs::File::open(path) {
-        if f.take(4 << 20).read_to_end(&mut buf).is_err() {
-            return Vec::new();
-        }
+    match std::fs::metadata(path) {
+        Ok(m) if m.is_file() && m.len() <= 4 << 20 => read(path),
+        _ => Vec::new(),
     }
-    serde_json::from_slice(&buf).unwrap_or_default()
 }
 fn legacy_display_only(mut list: Vec<Entry>) -> Vec<Entry> {
     if list.len() > 2000 {
