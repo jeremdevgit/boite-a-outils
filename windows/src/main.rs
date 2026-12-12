@@ -436,7 +436,7 @@ fn main() {
         .with_navigation_handler(|url| url.starts_with(APP_URL))
         .with_new_window_req_handler(|uri, _| {
             if uri.starts_with("https://") {
-                win::shell_open(&uri);
+                win::open_url(&uri);
             }
             wry::NewWindowResponse::Deny
         })
@@ -746,14 +746,25 @@ fn run(cmd: &str, a: &Value, cancel: &AtomicBool, progress: &(dyn Fn(Value) + Sy
             // pages des Paramètres et consoles de Windows uniquement
             let t = a["target"].as_str().unwrap_or("");
             let allowed = ["mdsched.exe", "perfmon.exe", "taskschd.msc", "services.msc", "devmgmt.msc", "diskmgmt.msc", "cleanmgr.exe", "msconfig.exe", "rstrui.exe", "SystemPropertiesProtection.exe", "appwiz.cpl"];
-            if t.starts_with("ms-settings:") || allowed.contains(&t) {
-                win::shell_open(t);
+            if t.starts_with("ms-settings:") && !t.chars().any(|c| c.is_control() || c.is_whitespace() || c == '"') {
+                // protocole résolu par l'Explorateur de l'utilisateur, jamais par un ShellExecute élevé
+                // (HKCU\Software\Classes\ms-settings est modifiable par l'utilisateur)
+                if win::is_elevated() { win::open_as_user(t) } else { win::shell_open(t) }
                 Ok(Value::Null)
+            } else if allowed.contains(&t) {
+                // chemin complet dans System32 : ni App Paths ni PATH (modifiables par l'utilisateur)
+                let r = if t.ends_with(".msc") {
+                    std::process::Command::new(win::system_tool("mmc.exe")).arg(win::system_tool(t)).spawn()
+                } else if t.ends_with(".cpl") {
+                    std::process::Command::new(win::system_tool("control.exe")).arg(t).spawn()
+                } else {
+                    std::process::Command::new(win::system_tool(t)).spawn()
+                };
+                r.map(|_| Value::Null).map_err(|e| e.to_string())
             } else if t == "reliability" {
                 let _ = std::process::Command::new(win::system_tool("perfmon.exe")).arg("/rel").spawn();
                 Ok(Value::Null)
-            } else if t.starts_with("https://") {
-                win::shell_open(t);
+            } else if t.starts_with("https://") && win::open_url(t) {
                 Ok(Value::Null)
             } else {
                 Err("cible non autorisée".into())

@@ -68,7 +68,7 @@ pub fn ensure_webview2() -> bool {
     }
     let why = result.err().unwrap_or_else(|| crate::langue::tr("installation non terminée").into());
     message(&format!("{}\n{why}\n\n{}", crate::langue::tr("WebView2 n'a pas pu être installé :"), crate::langue::tr("La page de téléchargement de Microsoft va s'ouvrir : installez le « Bootstrapper » ou le « Standalone Installer », puis relancez la Boîte à outils.")), MB_OK | MB_ICONWARNING);
-    crate::win::shell_open(DOWNLOAD_PAGE);
+    crate::win::open_url(DOWNLOAD_PAGE);
     false
 }
 
@@ -84,6 +84,6 @@ pub fn webview_failed(error: &dyn std::fmt::Display, folder: Option<&std::path::
     text += tr("Relancez la Boîte à outils. Si le problème revient, vérifiez qu'un antivirus ou l'« Accès contrôlé aux dossiers » de Windows ne bloque pas ce dossier, puis réparez « Microsoft Edge WebView2 Runtime » depuis Paramètres > Applications. Pour signaler le problème :");
     text += &format!("\n{HELP_ISSUES}\n\n{}", tr("Ouvrir la page d'aide de Microsoft WebView2 (réparation, réinstallation) ?"));
     if message(&text, MB_YESNO | MB_ICONERROR) == IDYES {
-        crate::win::shell_open(DOWNLOAD_PAGE);
+        crate::win::open_url(DOWNLOAD_PAGE);
     }
 }

@@ -61,3 +61,26 @@ if (fs.existsSync(kbPath)) {
   }
   console.log('Service/process identification regression passed');
 }
+// Tableau de bord : le cache localStorage['cache:dash'] est relu depuis le dossier de données de
+// WebView2, modifiable par l'utilisateur : un niveau ou une vue piégés ne doivent pas injecter de HTML.
+(function dashCacheTest() {
+  const app = fs.readFileSync(path.join(root, ui, 'app.js'), 'utf8');
+  const start = app.indexOf('function showDash');
+  if (start < 0) return;
+  const body = app.slice(start, app.indexOf('\n}\n', start) + 3);
+  const escSrc = /^const esc = .*$/m.exec(app)[0];
+  const nodes = {};
+  const el = () => ({ innerHTML: '', querySelector: () => ({}), set onclick(f) {} });
+  const ctx = {
+    $: (sel) => (nodes[sel] = nodes[sel] || el()),
+    Amelio: { healthScore: () => ({ score: 90, level: 'good' }) },
+    trad: (s) => s, fmtDateTime: () => 'date', router: {}, quickCheck() {},
+  };
+  vm.runInNewContext(`${escSrc}\n${body}\nshowDash({ set onclick(f) {} }, recos, 1)`, Object.assign(ctx, {
+    recos: [{ level: 'bad);background:url(x)"><img src=x onerror=alert(1)>', title: 't', text: 'x', view: '"><img src=x onerror=alert(2)>', btn: 'b' }],
+  }));
+  const html = nodes['#recos'].innerHTML;
+  assert.ok(!/<img/i.test(html), html);
+  assert.ok(html.includes('var(--info)'), html);
+  assert.ok(html.includes('data-go="&quot;&gt;&lt;img'), html);
+})();

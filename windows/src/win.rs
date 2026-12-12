@@ -401,6 +401,21 @@ pub fn uptime_secs() -> u64 {
 
 /// Ouvre un fichier ou un lien avec le programme par défaut, sans les droits
 /// administrateur (l'Explorateur déjà ouvert de l'utilisateur s'en charge).
+/// Ouvre une adresse https dans le navigateur de l'utilisateur. En processus élevé, jamais par
+/// ShellExecute (associations HKCU modifiables par l'utilisateur → programme lancé en administrateur) :
+/// délégué à l'Explorateur de la session, sans droits. Refuse tout ce qui n'est pas une URL https simple.
+pub fn open_url(url: &str) -> bool {
+    if !url.starts_with("https://") || url.chars().any(|c| c.is_control() || c.is_whitespace() || c == '"') {
+        return false;
+    }
+    if is_elevated() {
+        open_as_user(url);
+    } else {
+        shell_open(url);
+    }
+    true
+}
+
 pub fn open_as_user(target: &str) {
     let explorer = std::env::var_os("SystemRoot")
         .map(PathBuf::from)
