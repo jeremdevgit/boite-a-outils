@@ -26,6 +26,9 @@ mod disktree;
 mod install;
 mod install_security;
 mod planner;
+mod update;
+mod update_core;
+mod update_store;
 mod user_context;
 mod journal;
 mod langue;
@@ -105,6 +108,7 @@ fn asset(path: &str) -> Option<(&'static [u8], &'static str)> {
         "hw.js" => (include_bytes!("../ui/hw.js"), "text/javascript; charset=utf-8"),
         "pro.js" => (include_bytes!("../ui/pro.js"), "text/javascript; charset=utf-8"),
         "disk.js" => (include_bytes!("../ui/disk.js"), "text/javascript; charset=utf-8"),
+        "maj.js" => (include_bytes!("../ui/maj.js"), "text/javascript; charset=utf-8"),
         "langue.js" => (include_bytes!("../ui/langue.js"), "text/javascript; charset=utf-8"),
         "rapport.js" => (include_bytes!("../ui/rapport.js"), "text/javascript; charset=utf-8"),
         "textes-chargeur.js" => (include_bytes!("../ui/textes-chargeur.js"), "text/javascript; charset=utf-8"),
@@ -554,6 +558,14 @@ fn run(cmd: &str, a: &Value, cancel: &AtomicBool, progress: &(dyn Fn(Value) + Sy
                 let detail = r["detail"].as_str().unwrap_or("");
                 journal::add(title, detail, u["script"].as_str().unwrap_or(""), u["args"].clone());
             }
+            Ok(r)
+        }
+        // mise à jour signée : la vérification ne touche pas au disque ; l'installation n'utilise que la version trouvée
+        "update.check" => update::check(),
+        "update.outcome" => Ok(update::outcome()),
+        "update.install" => {
+            let r = update::install(cancel, progress)?;
+            post(UserEvent::Quit);
             Ok(r)
         }
         "procs.list" => Ok(procs::list()),

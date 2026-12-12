@@ -55,6 +55,8 @@ La búsqueda crea un índice local de la carpeta o unidad elegida (el primer an�
 - **Nada cambia sin confirmación.** Lo eliminado va a la Papelera cuando es posible; en Windows se ofrece un punto de restauración antes del primer cambio.
 - Instalada en una carpeta que solo pueden modificar los administradores; DLL del sistema cargadas solo desde System32; enlaces externos abiertos con tus permisos, nunca como administrador.
 - Servicios en línea solo cuando lo pides: catálogo de Microsoft Update, live.sysinternals.com, winget, webs de fabricantes, VirusTotal (hash de un archivo, macOS), api.ipify.org y `networkQuality` de Apple (macOS).
+- Actualización automática (Windows): la única conexión añadida es GitHub (api.github.com, github.com, objects.githubusercontent.com), para buscar una versión nueva (se puede desactivar en Aplicación). Cada instalador está firmado (minisign) y se verifica antes de ejecutarlo; sin una firma válida no se instala nada.
+- Actualización automática (macOS, Sparkle): la única conexión añadida es `github.com` (se puede desactivar en Personalización › Actualizaciones); cada actualización se verifica con una firma EdDSA antes de instalarse.
 
 ## Compilar
 

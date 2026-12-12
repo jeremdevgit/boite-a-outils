@@ -54,7 +54,14 @@ pub fn run(mode: Mode, args: &[String]) {
         if let Some(d) = args.iter().position(|a| a == "--dir").and_then(|i| args.get(i + 1)) {
             o.dir = d.clone();
         }
-        std::process::exit(if install::install(&o, &|_| {}).is_ok() { 0 } else { 1 });
+        let ok = install::install(&o, &|_| {}).is_ok();
+        // mise à jour automatique : l'application installée repart (--relance)
+        // même en cas d'échec : l'application (ancienne ou nouvelle) repart, et signale l'échec au lancement suivant
+        if args.iter().any(|a| a == "--relance") {
+            let dir = install::installed_dir().unwrap_or_else(install::default_dir);
+            let _ = std::process::Command::new(dir.join(install::APP_EXE)).current_dir(&dir).spawn();
+        }
+        std::process::exit(if ok { 0 } else { 1 });
     }
 
     if !crate::runtime::ensure_webview2() {

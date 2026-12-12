@@ -20,6 +20,12 @@ mod journal;
 #[path = "../../src/winget.rs"]
 mod winget;
 #[cfg(windows)]
+#[path = "../../src/update_core.rs"]
+mod update_core;
+#[cfg(windows)]
+#[path = "../../src/update_store.rs"]
+mod update_store;
+#[cfg(windows)]
 #[path = "../../src/backup_paths.rs"]
 mod backup_paths;
 #[cfg(all(test, windows))]

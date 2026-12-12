@@ -55,6 +55,8 @@ A pesquisa cria um índice local da pasta ou unidade escolhida (a primeira anál
 - **Nada muda sem confirmação.** O que apagar vai para a Reciclagem / Lixo sempre que possível; no Windows é proposto um ponto de restauro antes da primeira alteração.
 - Instalada numa pasta que só os administradores podem alterar; DLL do sistema carregadas apenas de System32; ligações externas abertas com os seus direitos, nunca como administrador.
 - Serviços online só quando pede: catálogo do Microsoft Update, live.sysinternals.com, winget, sites dos fabricantes, VirusTotal (hash de um ficheiro, macOS), api.ipify.org e `networkQuality` da Apple (macOS).
+- Atualização automática (Windows): a única conexão adicionada é o GitHub (api.github.com, github.com, objects.githubusercontent.com), para procurar uma versão nova (pode ser desativada em Aplicativo). Cada instalador é assinado (minisign) e verificado antes de ser executado; sem uma assinatura válida, nada é instalado.
+- Atualização automática (macOS, Sparkle): a única ligação adicionada é `github.com` (pode ser desativada em Personalização › Atualizações); cada atualização é verificada por uma assinatura EdDSA antes da instalação.
 
 ## Compilar
 

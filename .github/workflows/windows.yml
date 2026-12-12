@@ -1,6 +1,7 @@
 # Construit l'installateur Windows sur les serveurs de GitHub :
 #  - à chaque envoi sur main : vérification de la compilation (installateur téléchargeable dans l'onglet Actions) ;
-#  - à chaque publication d'une version (Release) : l'installateur et son empreinte SHA-256 y sont ajoutés.
+#  - à chaque publication d'une version (Release) : l'installateur, sa signature (.sig, mise à jour automatique)
+#    et son empreinte SHA-256 y sont ajoutés.
 name: Windows
 
 on:
@@ -46,6 +47,9 @@ jobs:
       - name: Fichier temporaire du benchmark disque
         run: cargo test --locked --manifest-path tests/benchmark-security/Cargo.toml
 
+      - name: Mise à jour automatique (versions, signature, adresses)
+        run: cargo test --locked --manifest-path tests/update-security/Cargo.toml
+
       - name: Test natif du tableau réseau Windows
         run: cargo test --locked --manifest-path tests/native-metadata/Cargo.toml
 
@@ -83,9 +87,22 @@ jobs:
         with:
           name: BoiteAOutils-Setup
           path: dist
+      - name: Signature de l'installateur (mise à jour automatique)
+        shell: pwsh
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.UPDATE_SIGNING_KEY_PASSWORD }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          if (-not $env:TAURI_SIGNING_PRIVATE_KEY) { throw "Secret UPDATE_SIGNING_KEY absent : une version publiée doit être signée (voir SECURITY.md)." }
+          # CLI épinglée (elle tourne avec la clé privée) ; le fichier est positionnel (-f = chemin de la clé) ;
+          # --app-version écrit « version:X » dans le commentaire signé, exigé par l'application
+          $version = $env:RELEASE_TAG -replace '^v', ''
+          npx --yes @tauri-apps/cli@2.13.0 signer sign --app-version $version dist/BoiteAOutils-Setup.exe
+          if (-not (Test-Path dist/BoiteAOutils-Setup.exe.sig)) { throw "Signature non produite." }
       - name: Ajout des fichiers vérifiés à la version publiée
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ github.event.release.tag_name }}
-        run: gh release upload --repo "$env:GITHUB_REPOSITORY" --clobber -- "$env:RELEASE_TAG" dist/BoiteAOutils-Setup.exe dist/SHA256SUMS-windows.txt
+        run: gh release upload --repo "$env:GITHUB_REPOSITORY" --clobber -- "$env:RELEASE_TAG" dist/BoiteAOutils-Setup.exe dist/BoiteAOutils-Setup.exe.sig dist/SHA256SUMS-windows.txt
