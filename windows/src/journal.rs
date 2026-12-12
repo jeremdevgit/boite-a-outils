@@ -30,25 +30,6 @@ fn read(path: &std::path::Path) -> Vec<Entry> {
         .and_then(|b| serde_json::from_slice(&b).ok())
         .unwrap_or_default()
 }
-/// Ancien fichier plafonné (4 Mo) : au-delà, ignoré sans être lu.
-fn read_capped(path: &std::path::Path) -> Vec<Entry> {
-    match std::fs::metadata(path) {
-        Ok(m) if m.is_file() && m.len() <= 4 << 20 => read(path),
-        _ => Vec::new(),
-    }
-}
-fn legacy_display_only(mut list: Vec<Entry>) -> Vec<Entry> {
-    if list.len() > 2000 {
-        list.drain(..list.len() - 2000);
-    }
-    for (i, entry) in list.iter_mut().enumerate() {
-        entry.id = i as u64 + 1;
-        entry.undo_script.clear();
-        entry.undo_args = Value::Null;
-    }
-    list
-}
-
 pub fn load() -> Vec<Entry> {
     let Ok(path) = path() else {
         return Vec::new();
@@ -63,10 +44,9 @@ pub fn load() -> Vec<Entry> {
             Vec::new()
         };
     }
-    // ancien historique (dossier de l'utilisateur) : lu sous jeton utilisateur, plafonné, non fiable
-    let old = crate::win::data_dir().join("historique.json");
-    let list = crate::user_context::as_standard_user(|| read_capped(&old)).unwrap_or_default();
-    legacy_display_only(list)
+    // première utilisation en mode élevé : l'ancien historique de %LOCALAPPDATA% n'est jamais lu
+    // (fichier modifiable par l'utilisateur) ; l'historique repart dans le magasin privé protégé
+    Vec::new()
 }
 
 fn save(list: &[Entry]) {
@@ -148,26 +128,4 @@ pub fn undo(id: u64) -> Result<Value, String> {
     }
     save(&list);
     Ok(r)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn legacy_history_never_authorizes_elevated_undo() {
-        let list = legacy_display_only(vec![Entry {
-            id: u64::MAX,
-            time: 1,
-            title: "demo".into(),
-            detail: "kept".into(),
-            undo_script: "startup_set".into(),
-            undo_args: serde_json::json!({"kind":"restoreTask","xml":"attacker.xml"}),
-            undone: false,
-        }]);
-        assert_eq!(list[0].title, "demo");
-        assert_eq!(list[0].detail, "kept");
-        assert_eq!(list[0].id, 1);
-        assert!(list[0].undo_script.is_empty());
-        assert!(list[0].undo_args.is_null());
-    }
 }
