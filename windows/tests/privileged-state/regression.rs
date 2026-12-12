@@ -399,7 +399,9 @@ fn webview_data_folder_is_writable_by_the_deelevated_browser_only_outside_the_pr
 
     // UAC (jeton scindé) : dossier local de l'utilisateur de l'Explorateur, hors du magasin privé,
     // créé sous un jeton sans droits ; une jonction à sa place est refusée
-    let local = PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap());
+    // dossier local donné par le jeton de l'Explorateur (pas par une variable d'environnement)
+    let shell = win::shell_token().expect("Explorateur de la session");
+    let local = win::shell_local_appdata(shell.0).expect("LocalAppData de l'Explorateur");
     let name = format!("WebView2-{}", unique());
     let browser = win::WebViewBrowser::Deelevated(local.clone());
     let dir = win::webview_data_dir_for(&name, &browser).unwrap();
@@ -430,9 +432,8 @@ fn webview_data_folder_is_writable_by_the_deelevated_browser_only_outside_the_pr
 
     // Explorateur élevé (serveur de CI : compte Administrateur intégré, sans jeton scindé) :
     // le navigateur garde les droits, le dossier reste dans le magasin privé
-    let shell = win::shell_token().expect("Explorateur de la session");
     assert_eq!(win::token_elevated(shell.0), Some(true));
-    assert_eq!(win::shell_local_appdata(shell.0), Some(local.clone()));
+    assert_eq!(Some(local.as_os_str()), std::env::var_os("LOCALAPPDATA").as_deref());
     assert!(matches!(win::webview_browser().unwrap(), win::WebViewBrowser::Elevated));
     assert_eq!(win::webview_data_dir_for(&name, &win::WebViewBrowser::Elevated).unwrap(), private.join(&name));
     // mode limité : dossier de données de l'utilisateur, comme avant
