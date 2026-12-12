@@ -3,6 +3,13 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const A = require(path.join(__dirname, '..', 'ui', 'pure.js'));
 
+// Démarrage de l'interface après le chargement de tous les scripts (accueil : diskHistory vient de histo.js)
+{
+  const appSrc = require('node:fs').readFileSync(path.join(__dirname, '..', 'ui', 'app.js'), 'utf8');
+  assert.ok(/document\.addEventListener\('DOMContentLoaded', boot\);\s*$/.test(appSrc), 'boot() après DOMContentLoaded');
+  assert.ok(!/^boot\(\);/m.test(appSrc), 'pas d\'appel direct de boot()');
+}
+
 // Cache du tableau de bord (dossier modifiable par l'utilisateur) : rien de piégé n'en sort
 {
   const evil = { at: 5, recos: [{ level: 'bad);background:url(x)"><img src=x onerror=alert(1)>', title: 't', text: 7, view: '"><img src=x>', btn: 'b' }, null, 'x'] };

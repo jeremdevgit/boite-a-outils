@@ -1312,4 +1312,6 @@ async function boot() {
   $('#admin-state').innerHTML = state.elevated ? '<span style="color:var(--ok)">●</span> Administrateur' : '<span style="color:var(--warn)">●</span> Mode limité<button class="btn small" data-act="elevate">Relancer en administrateur</button>';
   router.go('home');
 }
-boot();
+// après le chargement de tous les scripts (histo.js, net.js… sont inclus après app.js) :
+// sinon l'accueil peut s'afficher avant que diskHistory existe (« diskHistory is not defined »)
+document.addEventListener('DOMContentLoaded', boot);
