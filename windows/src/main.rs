@@ -213,9 +213,23 @@ fn set_title_bar(hwnd: isize, dark: bool) {
     }
 }
 
-/// Journal du nettoyage automatique (un fichier texte dans le dossier de données de l'utilisateur).
-fn auto_log_path() -> PathBuf {
-    win::data_dir().join("nettoyage-auto.log")
+/// Journal du nettoyage automatique. Écriture : dossier de données de l'opération (magasin privé
+/// protégé si le processus est élevé, jamais %LOCALAPPDATA% dans ce cas).
+fn auto_log_path() -> Result<PathBuf, String> {
+    win::operation_data_dir().map(|d| d.join("nettoyage-auto.log"))
+}
+
+/// Lecture d'affichage seul (texte plafonné, échappé par l'interface). En mode élevé, le journal écrit
+/// par la tâche planifiée (processus non élevé) est lu sous jeton utilisateur, jamais avec les droits admin.
+fn auto_log_read() -> String {
+    const MAX: usize = 256 * 1024;
+    let read = |p: PathBuf| std::fs::read(p).map(|b| String::from_utf8_lossy(&b[b.len().saturating_sub(MAX)..]).into_owned()).unwrap_or_default();
+    if win::is_elevated() {
+        let user_log = win::data_dir().join("nettoyage-auto.log");
+        user_context::as_standard_user(|| read(user_log)).unwrap_or_default()
+    } else {
+        auto_log_path().map(read).unwrap_or_default()
+    }
 }
 
 /// Nettoyage sans interface : uniquement les catégories autorisées (planner::SAFE_CATS).
@@ -232,7 +246,7 @@ fn auto_clean() -> i32 {
                 .collect()
         })
         .unwrap_or_default();
-    let ok = std::fs::OpenOptions::new().create(true).append(true).open(auto_log_path()).and_then(|mut f| {
+    let ok = std::fs::OpenOptions::new().create(true).append(true).open(auto_log_path().unwrap_or_default()).and_then(|mut f| {
         for l in &lines {
             writeln!(f, "{l}")?;
         }
@@ -256,13 +270,15 @@ fn schtasks(args: &[String]) -> Result<String, String> {
     }
 }
 
-fn plan_config_path() -> PathBuf {
-    win::data_dir().join("planificateur.json")
+/// Réglage de la tâche : jamais dans %LOCALAPPDATA% en mode élevé (magasin privé protégé) ; l'ancien
+/// fichier d'une version précédente n'est pas repris.
+fn plan_config_path() -> Result<PathBuf, String> {
+    win::operation_data_dir().map(|d| d.join("planificateur.json"))
 }
 
 /// Réglage enregistré : fréquence et exécutable ciblé par la tâche (le chemin est celui du moment de l'activation).
 fn plan_saved() -> (Option<planner::Freq>, Option<String>) {
-    let v = std::fs::read(plan_config_path()).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok());
+    let v = plan_config_path().ok().and_then(|p| std::fs::read(p).ok()).and_then(|b| serde_json::from_slice::<Value>(&b).ok());
     let freq = v.as_ref().and_then(|v| v["freq"].as_str().and_then(planner::Freq::parse));
     let exe = v.as_ref().and_then(|v| v["exe"].as_str().map(str::to_string));
     (freq, exe)
@@ -275,7 +291,7 @@ fn plan_get() -> Value {
     let (freq, exe) = plan_saved();
     let freq = freq.filter(|_| enabled);
     let target_missing = enabled && exe.as_deref().is_some_and(|e| !std::path::Path::new(e).exists());
-    let log = std::fs::read_to_string(auto_log_path()).unwrap_or_default();
+    let log = auto_log_read();
     let cats: Vec<Value> = clean::CATS.iter().filter(|c| clean::auto_ids().iter().any(|i| i == c.id)).map(|c| json!({ "id": c.id, "label": c.label })).collect();
     json!({ "enabled": enabled, "freq": freq.map(|f| f.id()), "targetMissing": target_missing, "cats": cats, "log": planner::tail(&log, 30) })
 }
@@ -287,7 +303,9 @@ fn plan_set(freq: &str) -> Result<Value, String> {
         if schtasks(&planner::query_args()).is_ok() {
             schtasks(&planner::delete_args())?;
         }
-        let _ = std::fs::remove_file(plan_config_path());
+        if let Ok(p) = plan_config_path() {
+            let _ = std::fs::remove_file(p);
+        }
         return Ok(plan_get());
     }
     let f = planner::Freq::parse(freq).ok_or(planner::ERR_FREQ)?;
@@ -295,7 +313,7 @@ fn plan_set(freq: &str) -> Result<Value, String> {
     let exe = exe.to_string_lossy().to_string();
     planner::validate_exe(&exe)?;
     schtasks(&planner::create_args(f, &exe))?;
-    std::fs::write(plan_config_path(), json!({ "freq": f.id(), "exe": exe }).to_string()).map_err(|e| e.to_string())?;
+    std::fs::write(plan_config_path()?, json!({ "freq": f.id(), "exe": exe }).to_string()).map_err(|e| e.to_string())?;
     Ok(plan_get())
 }
 

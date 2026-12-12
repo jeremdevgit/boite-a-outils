@@ -42,12 +42,24 @@ fn path() -> PathBuf {
     crate::win::data_dir().join("barre.json")
 }
 
+/// barre.json appartient à l'utilisateur : le processus `--barre` (sans droits admin) le relit. Le processus
+/// élevé n'y accède donc que sous jeton utilisateur, jamais avec les droits administrateur (jonction, lien).
+fn as_user<T>(f: impl FnOnce() -> T) -> Option<T> {
+    if crate::win::is_elevated() {
+        crate::user_context::as_standard_user(f).ok()
+    } else {
+        Some(f())
+    }
+}
+
 pub fn load() -> Config {
-    std::fs::read(path()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+    let p = path();
+    as_user(|| std::fs::read(p).ok().and_then(|b| serde_json::from_slice(&b).ok())).flatten().unwrap_or_default()
 }
 
 pub fn save(c: &Config) {
-    let _ = std::fs::write(path(), serde_json::to_vec_pretty(c).unwrap_or_default());
+    let (p, data) = (path(), serde_json::to_vec_pretty(c).unwrap_or_default());
+    let _ = as_user(|| std::fs::write(p, data));
 }
 
 #[repr(C)]
