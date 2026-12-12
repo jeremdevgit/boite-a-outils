@@ -1,6 +1,6 @@
 # Historique des versions
 
-## Non publié
+## Windows 2.5.0 · macOS 1.8.0 — 2026-12-12 — Mise à jour automatique et améliorations
 
 - Windows : mise à jour automatique signée. Vérification 10 s après le lancement puis toutes les 24 h (désactivable dans « Application », bouton « Rechercher maintenant »), bandeau « Version X disponible » avec les nouveautés en texte brut, « Installer » / « Plus tard ». L'installateur est téléchargé dans le magasin privé protégé, sa signature minisign est vérifiée sur ce fichier (ouvert sans partage en écriture jusqu'au lancement, pas de fenêtre TOCTOU), puis il s'exécute en silencieux (`/S --relance`) et l'application repart. Refus si la signature est absente ou invalide, si la version n'est pas strictement supérieure, si le fichier dépasse 200 Mo ou si le nom du fichier diffère. Seule connexion ajoutée : GitHub.
 - CI : l'installateur est signé dans le job de publication (secrets `UPDATE_SIGNING_KEY` et `UPDATE_SIGNING_KEY_PASSWORD`) et son `.sig` est publié ; tests de la mise à jour (versions, signature, adresses, magasin protégé, jonctions).
