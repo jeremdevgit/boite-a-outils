@@ -3,8 +3,6 @@
 //! localement (jamais envoyé). Logique pure, testée dans tests/ameliorations ; le fichier est
 //! une simple aide à l'affichage : aucune action privilégiée n'en dépend.
 
-use serde_json::{json, Value};
-
 pub const DAYS: u64 = 90;
 /// Deux relevés plus proches que cela n'en font qu'un (lancements répétés).
 pub const MIN_GAP: u64 = 3600;
@@ -32,28 +30,27 @@ pub fn valid_drive_name(name: &str) -> bool {
     b.len() == 2 && b[0].is_ascii_alphabetic() && b[1] == b':'
 }
 
+/// Format texte, une ligne par relevé : `temps;C:,total,libre;D:,total,libre` (nombres décimaux).
+/// Lecture par découpage simple : aucune désérialisation d'un fichier modifiable par l'utilisateur.
 pub fn parse(text: &str) -> Vec<Sample> {
-    let Ok(v) = serde_json::from_str::<Value>(text) else {
-        return vec![];
-    };
-    let mut out: Vec<Sample> = v["samples"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|s| {
-            let time = s["t"].as_u64()?;
-            let drives = s["d"]
-                .as_array()?
-                .iter()
-                .filter_map(|d| {
-                    let (total, free) = (d["t"].as_u64()?, d["f"].as_u64()?);
-                    (total > 0 && free <= total).then(|| Drive {
-                        name: d["n"].as_str().unwrap_or("").to_string(),
-                        total,
-                        free,
-                    })
+    let mut out: Vec<Sample> = text
+        .lines()
+        .filter_map(|line| {
+            let mut parts = line.split(';');
+            let time = parts.next()?.trim().parse::<u64>().ok()?;
+            let drives: Vec<Drive> = parts
+                .filter_map(|p| {
+                    let mut f = p.split(',');
+                    let name = f.next()?.trim();
+                    let total = f.next()?.trim().parse::<u64>().ok()?;
+                    let free = f.next()?.trim().parse::<u64>().ok()?;
+                    (f.next().is_none() && valid_drive_name(name) && total > 0 && free <= total)
+                        .then(|| Drive {
+                            name: name.to_string(),
+                            total,
+                            free,
+                        })
                 })
-                .filter(|d| valid_drive_name(&d.name))
                 .collect();
             Some(Sample { time, drives })
         })
@@ -63,7 +60,15 @@ pub fn parse(text: &str) -> Vec<Sample> {
 }
 
 pub fn serialize(samples: &[Sample]) -> String {
-    json!({ "version": 1, "samples": samples.iter().map(|s| json!({ "t": s.time, "d": s.drives.iter().map(|d| json!({ "n": d.name, "t": d.total, "f": d.free })).collect::<Vec<_>>() })).collect::<Vec<_>>() }).to_string()
+    let mut out = String::new();
+    for s in samples {
+        out.push_str(&s.time.to_string());
+        for d in &s.drives {
+            out.push_str(&format!(";{},{},{}", d.name, d.total, d.free));
+        }
+        out.push('\n');
+    }
+    out
 }
 
 /// Ajoute le relevé du moment : anciens relevés (> 90 jours) et relevés futurs (horloge changée)

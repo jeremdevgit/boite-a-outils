@@ -61,13 +61,13 @@ fn cap_on_samples() {
 fn file_round_trip_and_corruption() {
     let h = record(vec![], 77 * DAY, vec![d("C:", 100, 50), d("E:", 5, 5)]);
     assert_eq!(parse(&serialize(&h)), h);
-    for bad in ["", "null", "{", "[]", r#"{"samples":3}"#, r#"{"samples":[{"t":1}]}"#, r#"{"samples":[{"t":1,"d":[{"n":"C:","t":0,"f":0}]}]}"#, r#"{"samples":[{"t":1,"d":[{"n":"C:","t":5,"f":9}]}]}"#] {
+    for bad in ["", "null", "{", "[]", "1", "x;C:,1,1", "1;C:,0,0", "1;C:,5,9", "1;C:,5", "1;C:,5,1,7", "1;C:,-5,1"] {
         let p = parse(bad);
         assert!(p.iter().all(|s| s.drives.iter().all(|d| d.total > 0 && d.free <= d.total)), "{bad}");
     }
     assert!(parse("{").is_empty());
     // désordre dans le fichier : trié à la lecture
-    let p = parse(r#"{"samples":[{"t":9,"d":[{"n":"C:","t":2,"f":1}]},{"t":3,"d":[{"n":"C:","t":2,"f":1}]}]}"#);
+    let p = parse("9;C:,2,1\n3;C:,2,1\n");
     assert_eq!(p[0].time, 3);
 }
 
@@ -94,8 +94,7 @@ fn drive_names_from_the_user_file_are_validated() {
         assert!(!valid_drive_name(bad), "{bad}");
     }
     // lecture : un nom piégé est écarté, les autres disques restent
-    let json = r#"{"samples":[{"t":100,"d":[{"n":"<img src=x onerror=alert(1)>","t":10,"f":5},{"n":"C:","t":10,"f":5}]}]}"#;
-    let h = parse(json);
+    let h = parse("100;<img src=x onerror=alert(1)>,10,5;C:,10,5\n");
     assert_eq!(h.len(), 1);
     assert_eq!(h[0].drives.len(), 1);
     assert_eq!(h[0].drives[0].name, "C:");

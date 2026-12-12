@@ -13,6 +13,16 @@ fn file() -> Option<std::path::PathBuf> {
         .map(|d| d.join("espace-disque.json"))
 }
 
+/// Lecture plafonnée (1 Mo) : un fichier gonflé ou piégé n'est jamais chargé en entier.
+fn read_capped(p: &std::path::Path) -> String {
+    use std::io::Read;
+    let mut buf = Vec::new();
+    if let Ok(f) = std::fs::File::open(p) {
+        let _ = f.take(1 << 20).read_to_end(&mut buf);
+    }
+    String::from_utf8_lossy(&buf).into_owned()
+}
+
 fn now() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -22,7 +32,7 @@ fn now() -> u64 {
 /// Relevé du lancement (fil d'arrière-plan) : écriture atomique, erreurs ignorées.
 pub fn record_now() {
     let Some(file) = file() else { return };
-    let history = parse(&std::fs::read_to_string(&file).unwrap_or_default());
+    let history = parse(&read_capped(&file));
     let drives = crate::win::drives()
         .into_iter()
         .map(|(n, total, free)| Drive {
@@ -41,7 +51,7 @@ pub fn record_now() {
 /// Pour l'interface : relevés par disque ([temps, utilisé, total]) et jours avant saturation.
 pub fn report() -> Value {
     let history = file()
-        .map(|f| parse(&std::fs::read_to_string(f).unwrap_or_default()))
+        .map(|f| parse(&read_capped(&f)))
         .unwrap_or_default();
     let mut names: Vec<String> = history
         .iter()

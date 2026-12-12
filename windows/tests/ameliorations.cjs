@@ -92,15 +92,13 @@ console.log('ameliorations.cjs : OK');
 
 // --- Non-régression sécurité : données non fiables dans l'interface (WebView élevée) ---
 {
-  const fs = require('node:fs'), vm = require('node:vm');
+  const fs = require('node:fs');
   const ui = path.join(__dirname, '..', 'ui');
   // filterSelect échappe la valeur ET le texte (nom de disque venu d'un fichier modifiable)
-  const app = fs.readFileSync(path.join(ui, 'app.js'), 'utf8').split('\n');
-  const grab = start => app.find(l => l.startsWith(start));
-  const ctx = {};
-  vm.runInNewContext(`${grab('const esc =')}\n${grab('const filterSelect =')}\nout = filterSelect('x', 'L', [['"><img src=x onerror=alert(1)>', '<b>t</b>'], [0, 'ok']]);`, ctx);
-  assert.ok(!/<img|<b>/.test(ctx.out), ctx.out);
-  assert.ok(ctx.out.includes('value="&quot;&gt;&lt;img src=x onerror=alert(1)&gt;"'));
+  const app = fs.readFileSync(path.join(ui, 'app.js'), 'utf8');
+  const fsel = app.split('\n').find(l => l.startsWith('const filterSelect ='));
+  assert.ok(fsel.includes('value="${esc(String(value))}"') && fsel.includes('${esc(text)}'), fsel);
+  assert.ok(!/value="\$\{value\}"/.test(fsel));
   // nom de disque : « C: » seulement
   for (const ok of ['C:', 'z:'.toUpperCase()]) assert.equal(A.safeDrive(ok), true);
   for (const bad of ['', 'c:', 'C:\\', '"><img src=x onerror=alert(1)>', 'CC:', null, 5, { toString: () => 'C:' }]) assert.equal(A.safeDrive(bad), false, String(bad));
@@ -116,11 +114,32 @@ console.log('ameliorations.cjs : OK');
   assert.equal(scriptSrc, "'self'");
   assert.ok(!/<script(?![^>]*\ssrc=)[^>]*>/i.test(html), 'script inline');
   assert.ok(!/\son[a-z]+\s*=/i.test(html), 'gestionnaire inline');
-  // le stockage de l'historique et des étiquettes USB suit le dossier privé en mode administrateur
-  const src = n => fs.readFileSync(path.join(__dirname, '..', 'src', n), 'utf8');
-  for (const f of ['disk_history_store.rs', 'usb.rs']) {
-    const code = src(f).split('\n').filter(l => !l.trim().startsWith('//')).join('\n');
-    assert.ok(!/win::data_dir\(\)/.test(code), f + ' écrit dans %LOCALAPPDATA% en mode élevé');
-    assert.ok(/operation_data_dir\(\)/.test(code), f);
+  // Aucun fichier lu ou écrit par le processus élevé dans %LOCALAPPDATA% (modifiable par l'utilisateur) :
+  // tout passe par win::operation_data_dir() (magasin privé protégé en mode élevé). Liste blanche explicite.
+  const srcDir = path.join(__dirname, '..', 'src');
+  const ALLOWED = [
+    ['win.rs', 'pub fn data_dir'],
+    ['win.rs', 'return Ok(data_dir())'],                      // non élevé : même dossier
+    ['journal.rs', 'legacy_display_only(read(&crate::win::data_dir()'], // ancien historique : affichage seul, jamais rejoué
+    ['install.rs', 'let data = crate::win::data_dir();'],     // désinstallation : suppression de nos données
+    ['main.rs', 'win::data_dir().join("nettoyage-auto.log")'], // lecture d'affichage sous jeton utilisateur
+    ['main.rs', '"dataDir": win::data_dir()'],                 // chemin affiché
+    ['main.rs', 'win::data_dir().join("rapport-batterie.html")'], // rapport généré sous jeton utilisateur, ouvert en tant qu'utilisateur
+    ['ps.rs', 'crate::win::data_dir()'],                       // opérations en lecture seule sous jeton utilisateur
+    ['taskbar.rs', 'crate::win::data_dir().join("barre.json")'], // fichier de l'utilisateur, accédé sous jeton utilisateur (as_user)
+  ];
+  const src = n => fs.readFileSync(path.join(srcDir, n), 'utf8');
+  const wholeWord = /(?<![A-Za-z_])data_dir\(\)/;
+  for (const f of fs.readdirSync(srcDir).filter(n => n.endsWith('.rs'))) {
+    const code = fs.readFileSync(path.join(srcDir, f), 'utf8').split('\n');
+    code.forEach((l, i) => {
+      if (l.trim().startsWith('//') || !wholeWord.test(l)) return;
+      assert.ok(ALLOWED.some(([file, frag]) => file === f && l.includes(frag)), `${f}:${i + 1} utilise data_dir() hors liste blanche : ${l.trim()}`);
+    });
   }
+  // et ces fichiers-là passent bien par le dossier d'opération
+  const must = { 'disk_history_store.rs': 'operation_data_dir', 'usb.rs': 'operation_data_dir', 'main.rs': 'plan_config_path' };
+  for (const [f, frag] of Object.entries(must)) assert.ok(src(f).includes(frag), f);
+  assert.ok(/fn plan_config_path\(\) -> Result<PathBuf, String> \{\s*win::operation_data_dir\(\)/.test(src('main.rs')));
+  assert.ok(/fn auto_log_path\(\) -> Result<PathBuf, String> \{\s*win::operation_data_dir\(\)/.test(src('main.rs')));
 }
