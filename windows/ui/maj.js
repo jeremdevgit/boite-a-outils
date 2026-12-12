@@ -77,15 +77,17 @@
   setTimeout(() => { if (auto()) check(false); }, 10000);
   setInterval(() => { if (auto()) check(false); }, 24 * 3600 * 1000);
 
+  window.appCards = [];
   TITLES.appsettings = 'Application';
   views.appsettings = async (v) => {
     v.innerHTML = `<h1>Application</h1><p class="lead">Réglages de la Boîte à outils elle-même.</p>
       <h2>Mises à jour</h2>
       <div class="card glass"><div class="row"><span>Version installée</span><b>${esc(state.info?.version || '')}</b></div>
         <label class="row"><input type="checkbox" id="maj-auto"${auto() ? ' checked' : ''}> <span>Rechercher les mises à jour automatiquement</span></label>
-        <p class="muted small">Seule connexion : GitHub (api.github.com, github.com, objects.githubusercontent.com). Chaque mise à jour est signée : sans signature valide, elle n'est jamais installée.</p>
+        <p class="muted small">Seule connexion : GitHub (api.github.com, github.com, objects.githubusercontent.com, release-assets.githubusercontent.com). Chaque mise à jour est signée : sans signature valide, elle n'est jamais installée.</p>
         <div class="row"><button class="btn" id="maj-now">Rechercher maintenant</button><span class="muted small" id="maj-res"></span></div></div>
       <div id="app-more"></div>`;
+    for (const card of window.appCards) card(v, $('#app-more', v));
     $('#maj-auto', v).onchange = e => { try { localStorage.setItem(KEY, e.target.checked ? '1' : '0'); } catch {} };
     $('#maj-now', v).onclick = async () => {
       const b = $('#maj-now', v); b.disabled = true;

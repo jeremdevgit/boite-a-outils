@@ -37,6 +37,7 @@ A Boîte à outils explica cada definição em palavras simples, não altera nad
 | **Definições** | Ajustes documentados e reversíveis (jogos, energia, Explorador, privacidade, anúncios) | Definições ocultas, interruptores, janelas, área de transferência, rede |
 | **Reparação** | Pontos de restauro, SFC/DISM, Sysinternals, apps essenciais via winget | Manutenção, atualizações, segurança |
 | **Relatório e agendamento** | Relatório de saúde em HTML (dados pessoais ocultados por predefinição); limpeza automática com uma tarefa agendada do utilizador (as caches são eliminadas definitivamente; as apps recriam-nas), desativada por predefinição | Igual, com um LaunchAgent do utilizador; os ficheiros com mais de um dia vão para o Lixo; se a app for eliminada, remova `~/Library/LaunchAgents/com.boiteaoutils.mac.autoclean.plist` |
+| **Painel e rede** | Saúde geral e alertas, histórico do espaço em disco de 90 dias, tema claro/escuro, atualização de todos os programas via winget, página Rede (Wi-Fi, DNS, teste de velocidade opcional), desgaste da bateria | — |
 
 <p><img src="captures/en/windows-nettoyage.png" alt="Limpeza" width="49%"> <img src="captures/en/windows-recherche.png" alt="Pesquisa de ficheiros" width="49%"></p>
 <p><img src="captures/en/macos-capteurs.png" alt="Sensores no macOS" width="49%"> <img src="captures/en/macos-interrupteurs-sombre.png" alt="Interruptores, modo escuro" width="49%"></p>
@@ -54,8 +55,8 @@ A pesquisa cria um índice local da pasta ou unidade escolhida (a primeira anál
 - **Sem telemetria, sem conta, sem anúncios.** Tudo é analisado no computador.
 - **Nada muda sem confirmação.** O que apagar vai para a Reciclagem / Lixo sempre que possível; no Windows é proposto um ponto de restauro antes da primeira alteração.
 - Instalada numa pasta que só os administradores podem alterar; DLL do sistema carregadas apenas de System32; ligações externas abertas com os seus direitos, nunca como administrador.
-- Serviços online só quando pede: catálogo do Microsoft Update, live.sysinternals.com, winget, sites dos fabricantes, VirusTotal (hash de um ficheiro, macOS), api.ipify.org e `networkQuality` da Apple (macOS).
-- Atualização automática (Windows): a única conexão adicionada é o GitHub (api.github.com, github.com, objects.githubusercontent.com), para procurar uma versão nova (pode ser desativada em Aplicativo). Cada instalador é assinado (minisign) e verificado antes de ser executado; sem uma assinatura válida, nada é instalado.
+- Serviços online só quando pede: catálogo do Microsoft Update, live.sysinternals.com, winget, sites dos fabricantes, VirusTotal (hash de um ficheiro, macOS), api.ipify.org, speed.cloudflare.com (Windows) e `networkQuality` da Apple (macOS).
+- Atualização automática (Windows): a única conexão adicionada é o GitHub (api.github.com, github.com, objects.githubusercontent.com, release-assets.githubusercontent.com), para procurar uma versão nova (pode ser desativada em Aplicativo). Cada instalador é assinado (minisign) e verificado antes de ser executado; sem uma assinatura válida, nada é instalado.
 - Atualização automática (macOS, Sparkle): a única ligação adicionada é `github.com` (pode ser desativada em Personalização › Atualizações); cada atualização é verificada por uma assinatura EdDSA antes da instalação.
 
 ## Compilar

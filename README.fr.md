@@ -37,6 +37,7 @@ Boîte à outils explique chaque réglage avec des mots simples, ne change rien 
 | **Réglages** | Réglages documentés et réversibles (jeux, énergie, Explorateur, confidentialité, publicités) | Réglages cachés, interrupteurs, fenêtres, presse-papiers, réseau |
 | **Réparation** | Points de restauration, SFC/DISM, Sysinternals, logiciels essentiels via winget | Maintenance, mises à jour, sécurité |
 | **Rapport et planification** | Rapport de santé HTML (données personnelles masquées par défaut) ; nettoyage automatique par tâche planifiée utilisateur (suppression définitive des caches, que les apps recréent), désactivé par défaut | Idem, par LaunchAgent utilisateur ; fichiers de plus d'un jour envoyés à la Corbeille ; si l'app est supprimée, retirer `~/Library/LaunchAgents/com.boiteaoutils.mac.autoclean.plist` |
+| **Tableau de bord et réseau** | Santé globale et alertes, historique de l'espace disque sur 90 jours, thème clair/sombre, mise à jour de tous les logiciels via winget, page Réseau (Wi-Fi, DNS, test de débit optionnel), usure de la batterie | — |
 
 <p><img src="captures/windows-nettoyage.jpg" alt="Nettoyage" width="49%"> <img src="captures/en/windows-recherche.png" alt="Recherche de fichiers" width="49%"></p>
 <p><img src="captures/macos-capteurs.png" alt="Capteurs sous macOS" width="49%"> <img src="captures/macos-interrupteurs-sombre.png" alt="Interrupteurs, mode sombre" width="49%"></p>
@@ -54,8 +55,8 @@ La recherche construit un index local du dossier ou du disque choisi (le premier
 - **Ni télémétrie, ni compte, ni publicité.** Tout est analysé sur l'ordinateur.
 - **Rien ne change sans confirmation.** Les suppressions passent par la Corbeille quand c'est possible ; sous Windows, un point de restauration est proposé avant la première modification.
 - Installée dans un dossier modifiable seulement par les administrateurs ; DLL système chargées uniquement depuis System32 ; liens externes ouverts avec vos droits, jamais en administrateur.
-- Services en ligne contactés uniquement à votre demande : catalogue Microsoft Update, live.sysinternals.com, winget, sites des fabricants, VirusTotal (empreinte d'un fichier, macOS), api.ipify.org et `networkQuality` d'Apple (macOS).
-- Mise à jour automatique (Windows) : la seule connexion ajoutée est GitHub (api.github.com, github.com, objects.githubusercontent.com), à la recherche de nouvelle version (désactivable dans Application). Chaque installateur est signé (minisign) et vérifié avant son lancement ; sans signature valide, rien n'est installé.
+- Services en ligne contactés uniquement à votre demande : catalogue Microsoft Update, live.sysinternals.com, winget, sites des fabricants, VirusTotal (empreinte d'un fichier, macOS), api.ipify.org, speed.cloudflare.com (Windows) et `networkQuality` d'Apple (macOS).
+- Mise à jour automatique (Windows) : la seule connexion ajoutée est GitHub (api.github.com, github.com, objects.githubusercontent.com, release-assets.githubusercontent.com), à la recherche de nouvelle version (désactivable dans Application). Chaque installateur est signé (minisign) et vérifié avant son lancement ; sans signature valide, rien n'est installé.
 - Mise à jour automatique (macOS, Sparkle) : la seule connexion ajoutée est `github.com` (désactivable dans Personnalisation › Mises à jour) ; chaque mise à jour est vérifiée par signature EdDSA avant installation.
 
 ## Compiler

@@ -17,6 +17,9 @@ mod ps;
 #[path = "../../src/journal.rs"]
 mod journal;
 #[cfg(windows)]
+#[path = "../../src/winget_table.rs"]
+mod winget_table;
+#[cfg(windows)]
 #[path = "../../src/winget.rs"]
 mod winget;
 #[cfg(windows)]

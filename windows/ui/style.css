@@ -343,3 +343,48 @@ body.lite .modal-box, body.lite #toast, body.lite .sticky { background: #1a1e2e;
 .maj-row { gap: 10px; flex-wrap: wrap; }
 .maj-notes { margin-top: 8px; font-size: 13px; }
 .maj-notes pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 200px; overflow: auto; margin: 6px 0 0; font: inherit; color: var(--soft); }
+
+/* ── thème clair (suit Windows ou réglage manuel, voir theme.js) ─────────── */
+html[data-theme="light"] {
+  --text: #151a2a; --soft: #38405a; --dim: #596280;
+  --faint: rgba(20, 32, 70, .05); --line: rgba(20, 32, 70, .15); --hover: rgba(20, 32, 70, .07);
+  --accent: #0a74a6; --accent2: #08877a; --ok: #0b8a5d; --info: #1f5fc0; --warn: #9a5a06; --bad: #c0272d; --lock: #6b7080;
+  --base: #edf0f7; --rim: rgba(255, 255, 255, .95); --tint: rgba(255, 255, 255, .62);
+  color-scheme: light;
+}
+html[data-theme="light"] ::-webkit-scrollbar-thumb { background: rgba(20, 32, 70, .28); }
+html[data-theme="light"] #ambient { background: linear-gradient(160deg, #f4f6fc, #e6eaf4 60%, #eaf1f3); }
+html[data-theme="light"] #ambient i { opacity: .16; }
+html[data-theme="light"] .glass, html[data-theme="light"] .card.glass, html[data-theme="light"] .item.glass { background: linear-gradient(145deg, rgba(255, 255, 255, .92), rgba(255, 255, 255, .62)); border-color: rgba(20, 32, 70, .13); box-shadow: inset 0 1px 0 #fff, 0 4px 14px rgba(40, 60, 110, .09); }
+html[data-theme="light"] #side { background: rgba(255, 255, 255, .6); border-color: rgba(20, 32, 70, .13); }
+html[data-theme="light"] #nav a { color: #2b3250; }
+html[data-theme="light"] #nav a.on { background: rgba(10, 116, 166, .14); color: #0a3f5c; box-shadow: inset 0 0 0 1px rgba(10, 116, 166, .35); }
+html[data-theme="light"] .btn { background: linear-gradient(180deg, #fff, #eef1f8); border-color: rgba(20, 32, 70, .2); box-shadow: 0 1px 2px rgba(40, 60, 110, .12); }
+html[data-theme="light"] .btn:hover { background: linear-gradient(180deg, #fff, #e3e8f4); }
+html[data-theme="light"] .btn.primary { color: #fff; background: linear-gradient(135deg, #2f5fe0, #0f8fb0); box-shadow: 0 4px 12px rgba(38, 100, 220, .3); }
+html[data-theme="light"] .btn.danger { color: #8f1d22; background: rgba(192, 39, 45, .1); border-color: rgba(192, 39, 45, .4); }
+html[data-theme="light"] .chip, html[data-theme="light"] .stat { background: #fff; box-shadow: none; }
+html[data-theme="light"] .chip.on, html[data-theme="light"] .step.on { background: rgba(10, 116, 166, .15); color: #0a3f5c; box-shadow: none; }
+html[data-theme="light"] .field, html[data-theme="light"] select.field { background: #fff; box-shadow: inset 0 1px 2px rgba(20, 32, 70, .1); }
+html[data-theme="light"] select.field option { background: #fff; color: #151a2a; }
+html[data-theme="light"] .bar { background: rgba(20, 32, 70, .12); box-shadow: none; }
+html[data-theme="light"] .switch { background: rgba(20, 32, 70, .28); box-shadow: none; }
+html[data-theme="light"] .switch.on { background: linear-gradient(135deg, #2f5fe0, #0f8fb0); }
+html[data-theme="light"] .table td { border-color: rgba(20, 32, 70, .08); }
+html[data-theme="light"] .table tr:hover td { background: rgba(20, 32, 70, .04); }
+html[data-theme="light"] .spinner { border-color: rgba(20, 32, 70, .15); border-top-color: var(--accent); }
+html[data-theme="light"] .console { background: #f7f8fc; color: #1b2036; }
+html[data-theme="light"] .note.warn { color: #6b3f04; background: rgba(154, 90, 6, .1); }
+html[data-theme="light"] .note.info { color: #173f7d; background: rgba(31, 95, 192, .09); }
+html[data-theme="light"] .note.ok { color: #0a5a3d; background: rgba(11, 138, 93, .1); }
+html[data-theme="light"] .badge.ok { color: #0a6b49; }
+html[data-theme="light"] .badge.info { color: #174c9c; }
+html[data-theme="light"] .badge.warn { color: #7d4905; }
+html[data-theme="light"] .badge.bad { color: #a31d23; }
+html[data-theme="light"] .sticky, html[data-theme="light"] .modal-box, html[data-theme="light"] #toast, html[data-theme="light"] body.lite .modal-box, html[data-theme="light"] body.lite #toast, html[data-theme="light"] body.lite .sticky { background: #fff; box-shadow: 0 10px 30px rgba(40, 60, 110, .22); }
+html[data-theme="light"] #modal { background: rgba(230, 234, 245, .55); }
+html[data-theme="light"] #topbar { background: rgba(244, 246, 252, .85); }
+html[data-theme="light"] .dk-table thead th, html[data-theme="light"] .dk-map .dk-tip { background: #fff; color: var(--text); }
+html[data-theme="light"] .usb-plug { background: #fff; border-color: rgba(20, 32, 70, .3); }
+html[data-theme="light"] .label-edit { border-bottom-color: rgba(20, 32, 70, .35); }
+@media (max-width: 860px) { html[data-theme="light"] #side { background: rgba(255, 255, 255, .96); } }

@@ -37,6 +37,7 @@ Boîte à outils は各設定をわかりやすい言葉で説明し、同意な
 | **設定** | 説明付きで元に戻せる調整（ゲーム、電源、エクスプローラー、プライバシー、広告） | 隠し設定、スイッチ、ウインドウ、クリップボード、ネットワーク |
 | **修復** | 復元ポイント、SFC/DISM、Sysinternals、winget による定番アプリ | メンテナンス、アップデート、セキュリティ |
 | **レポートとスケジュール** | HTML ヘルスレポート（個人データは既定で非表示）。ユーザー単位のタスクスケジューラによる自動クリーンアップ（既定は無効。キャッシュは完全に削除され、アプリが再作成します） | 同様に、ユーザー単位の LaunchAgent を使用。1 日以上前のファイルはゴミ箱へ。アプリを削除した場合は `~/Library/LaunchAgents/com.boiteaoutils.mac.autoclean.plist` を手動で削除 |
+| **ダッシュボードとネットワーク** | 全体の状態とアラート、90 日間のディスク容量履歴、ライト/ダーク テーマ、winget による全ソフトウェアの更新、ネットワーク ページ（Wi-Fi、DNS、任意の速度テスト）、バッテリーの劣化 | — |
 
 <p><img src="captures/en/windows-nettoyage.png" alt="クリーンアップ" width="49%"> <img src="captures/en/windows-recherche.png" alt="ファイル検索" width="49%"></p>
 <p><img src="captures/en/macos-capteurs.png" alt="macOS のセンサー" width="49%"> <img src="captures/en/macos-interrupteurs-sombre.png" alt="スイッチ（ダークモード）" width="49%"></p>
@@ -54,8 +55,8 @@ Boîte à outils は各設定をわかりやすい言葉で説明し、同意な
 - **テレメトリーなし、アカウント不要、広告なし。** 解析はすべてパソコン上で行われます。
 - **確認なしには何も変更しません。** 削除したものは可能な限りごみ箱へ。Windows では最初の変更の前に復元ポイントの作成を提案します。
 - 管理者しか変更できないフォルダーにインストール。システム DLL は System32 からのみ読み込み、外部リンクは管理者ではなくユーザー権限で開きます。
-- オンラインサービスへの接続は依頼したときだけ：Microsoft Update カタログ、live.sysinternals.com、winget、メーカーのサイト、VirusTotal（ファイルのハッシュ、macOS）、api.ipify.org と Apple の `networkQuality`（macOS）。
-- 自動更新（Windows）：追加される接続先は GitHub（api.github.com、github.com、objects.githubusercontent.com）のみで、新しいバージョンの確認に使います（「アプリ」で無効にできます）。インストーラーはすべて署名（minisign）され、実行前に検証されます。有効な署名がなければ何もインストールされません。
+- オンラインサービスへの接続は依頼したときだけ：Microsoft Update カタログ、live.sysinternals.com、winget、メーカーのサイト、VirusTotal（ファイルのハッシュ、macOS）、api.ipify.org、speed.cloudflare.com（Windows） と Apple の `networkQuality`（macOS）。
+- 自動更新（Windows）：追加される接続先は GitHub（api.github.com、github.com、objects.githubusercontent.com、release-assets.githubusercontent.com）のみで、新しいバージョンの確認に使います（「アプリ」で無効にできます）。インストーラーはすべて署名（minisign）され、実行前に検証されます。有効な署名がなければ何もインストールされません。
 - 自動アップデート（macOS、Sparkle）：追加される接続先は `github.com` のみです（「カスタマイズ › アップデート」でオフにできます）。すべてのアップデートはインストール前に EdDSA 署名で検証されます。
 
 ## ソースからビルド

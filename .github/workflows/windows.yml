@@ -50,6 +50,12 @@ jobs:
       - name: Mise à jour automatique (versions, signature, adresses)
         run: cargo test --locked --manifest-path tests/update-security/Cargo.toml
 
+      - name: Améliorations (historique disque, winget, Wi-Fi, batterie, listes)
+        run: cargo test --locked --manifest-path tests/ameliorations/Cargo.toml
+
+      - name: Améliorations (fonctions pures de l'interface)
+        run: node tests/ameliorations.cjs
+
       - name: Test natif du tableau réseau Windows
         run: cargo test --locked --manifest-path tests/native-metadata/Cargo.toml
 

@@ -417,22 +417,29 @@ fn walk_hub(path: &str, chain: &str, depth: u32, devs: &HashMap<String, Dev>, la
     json!({ "ports": ports, "busPowered": bus_powered, "type": match hub_type { 1 => "Racine", 2 => "USB 2", 3 => "USB 3", _ => "" } })
 }
 
-fn labels_path() -> std::path::PathBuf {
-    crate::win::data_dir().join("ports-usb.json")
+/// Étiquettes des ports : en mode administrateur, dans le magasin privé protégé (jamais dans
+/// %LOCALAPPDATA%, modifiable par l'utilisateur) ; l'ancien fichier n'est ni lu ni suivi.
+fn labels_path() -> Result<std::path::PathBuf, String> {
+    crate::win::operation_data_dir().map(|d| d.join("ports-usb.json"))
+}
+
+fn read_labels() -> Value {
+    labels_path().ok().and_then(|p| std::fs::read(p).ok()).and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_else(|| json!({}))
 }
 
 pub fn set_label(id: &str, label: &str) -> Result<(), String> {
-    let mut v: Value = std::fs::read(labels_path()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_else(|| json!({}));
+    let path = labels_path()?;
+    let mut v = read_labels();
     if label.trim().is_empty() {
         v.as_object_mut().map(|o| o.remove(id));
     } else {
         v[id] = json!(label.trim());
     }
-    std::fs::write(labels_path(), v.to_string()).map_err(|e| e.to_string())
+    std::fs::write(path, v.to_string()).map_err(|e| e.to_string())
 }
 
 pub fn tree() -> Value {
-    let labels: Value = std::fs::read(labels_path()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_else(|| json!({}));
+    let labels = read_labels();
     let mut cache = DEVICES.lock().unwrap();
     let devs = cache.get_or_insert_with(devices);
     let ctrl = controllers();

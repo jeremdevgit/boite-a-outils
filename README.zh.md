@@ -37,6 +37,7 @@ Boîte à outils 用通俗的话解释每一项设置，未经你同意不做任
 | **设置** | 有文档说明、可还原的优化（游戏、电源、资源管理器、隐私、广告） | 隐藏设置、开关、窗口、剪贴板、网络 |
 | **修复** | 还原点、SFC/DISM、Sysinternals、通过 winget 安装常用软件 | 维护、更新、安全 |
 | **报告与计划** | HTML 健康报告（默认隐藏个人数据）；通过用户级计划任务自动清理（缓存将被永久删除，应用会自行重建），默认关闭 | 同样，通过用户级 LaunchAgent；超过一天的文件会移到废纸篓；若删除了 App，请手动移除 `~/Library/LaunchAgents/com.boiteaoutils.mac.autoclean.plist` |
+| **仪表板与网络** | 整体健康与警报、90 天磁盘空间历史、浅色/深色主题、通过 winget 更新所有软件、网络页面（Wi-Fi、DNS、可选测速）、电池损耗 | — |
 
 <p><img src="captures/en/windows-nettoyage.png" alt="清理" width="49%"> <img src="captures/en/windows-recherche.png" alt="文件搜索" width="49%"></p>
 <p><img src="captures/en/macos-capteurs.png" alt="macOS 传感器" width="49%"> <img src="captures/en/macos-interrupteurs-sombre.png" alt="开关（深色模式）" width="49%"></p>
@@ -54,8 +55,8 @@ Boîte à outils 用通俗的话解释每一项设置，未经你同意不做任
 - **无遥测、无账号、无广告。** 所有分析都在本机完成。
 - **未经确认不做更改。** 删除的内容尽量移入回收站/废纸篓；在 Windows 上首次更改前会建议创建还原点。
 - 安装在只有管理员能修改的文件夹；系统 DLL 只从 System32 加载；外部链接以你的权限打开，绝不以管理员身份。
-- 只有在你请求时才会联网：Microsoft Update 目录、live.sysinternals.com、winget、厂商网站、VirusTotal（文件哈希，macOS）、api.ipify.org 以及 Apple 的 `networkQuality`（macOS）。
-- 自动更新（Windows）：唯一新增的连接是 GitHub（api.github.com、github.com、objects.githubusercontent.com），用于查找新版本（可在“应用”中关闭）。每个安装程序都经过签名（minisign），运行前会先验证；没有有效签名就不会安装任何内容。
+- 只有在你请求时才会联网：Microsoft Update 目录、live.sysinternals.com、winget、厂商网站、VirusTotal（文件哈希，macOS）、api.ipify.org、speed.cloudflare.com（Windows） 以及 Apple 的 `networkQuality`（macOS）。
+- 自动更新（Windows）：唯一新增的连接是 GitHub（api.github.com、github.com、objects.githubusercontent.com、release-assets.githubusercontent.com），用于查找新版本（可在“应用”中关闭）。每个安装程序都经过签名（minisign），运行前会先验证；没有有效签名就不会安装任何内容。
 - 自动更新（macOS，Sparkle）：新增的唯一连接是 `github.com`（可在“个性化 › 更新”中关闭）；每次更新在安装前都会通过 EdDSA 签名验证。
 
 ## 从源码构建

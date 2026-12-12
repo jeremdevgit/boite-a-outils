@@ -37,6 +37,7 @@ Boîte à outils erklärt jede Einstellung in einfachen Worten, ändert nichts o
 | **Einstellungen** | Dokumentierte, umkehrbare Optimierungen (Spiele, Energie, Explorer, Datenschutz, Werbung) | Versteckte Einstellungen, Schalter, Fenster, Zwischenablage, Netzwerk |
 | **Reparatur** | Wiederherstellungspunkte, SFC/DISM, Sysinternals, wichtige Apps per winget | Wartung, Updates, Sicherheit |
 | **Bericht und Zeitplan** | HTML-Zustandsbericht (persönliche Daten standardmäßig ausgeblendet); automatische Bereinigung über eine Benutzer-Aufgabe (Caches werden endgültig gelöscht, die Apps legen sie neu an), standardmäßig aus | Ebenso, über einen Benutzer-LaunchAgent; Dateien älter als ein Tag landen im Papierkorb; bei gelöschter App `~/Library/LaunchAgents/com.boiteaoutils.mac.autoclean.plist` entfernen |
+| **Dashboard und Netzwerk** | Gesamtzustand und Warnungen, Verlauf des Speicherplatzes über 90 Tage, helles/dunkles Design, alle Programme per winget aktualisieren, Netzwerkseite (WLAN, DNS, optionaler Geschwindigkeitstest), Akkuverschleiß | — |
 
 <p><img src="captures/en/windows-nettoyage.png" alt="Bereinigung" width="49%"> <img src="captures/en/windows-recherche.png" alt="Dateisuche" width="49%"></p>
 <p><img src="captures/en/macos-capteurs.png" alt="Sensoren unter macOS" width="49%"> <img src="captures/en/macos-interrupteurs-sombre.png" alt="Schalter, dunkler Modus" width="49%"></p>
@@ -54,8 +55,8 @@ Die Dateisuche erstellt einen lokalen Index des gewählten Ordners oder Laufwerk
 - **Keine Telemetrie, kein Konto, keine Werbung.** Alles wird auf dem Computer analysiert.
 - **Nichts ändert sich ohne Bestätigung.** Gelöschtes landet nach Möglichkeit im Papierkorb; unter Windows wird vor der ersten Änderung ein Wiederherstellungspunkt angeboten.
 - Installiert in einem Ordner, den nur Administratoren ändern können; System-DLLs nur aus System32; externe Links werden mit deinen Rechten geöffnet, nie als Administrator.
-- Online-Dienste nur auf Anfrage: Microsoft-Update-Katalog, live.sysinternals.com, winget, Herstellerseiten, VirusTotal (Hash einer Datei, macOS), api.ipify.org und Apples `networkQuality` (macOS).
-- Automatisches Update (Windows): Die einzige zusätzliche Verbindung geht zu GitHub (api.github.com, github.com, objects.githubusercontent.com), um nach einer neuen Version zu suchen (unter Anwendung abschaltbar). Jedes Installationsprogramm ist signiert (minisign) und wird vor dem Start geprüft; ohne gültige Signatur wird nichts installiert.
+- Online-Dienste nur auf Anfrage: Microsoft-Update-Katalog, live.sysinternals.com, winget, Herstellerseiten, VirusTotal (Hash einer Datei, macOS), api.ipify.org, speed.cloudflare.com (Windows) und Apples `networkQuality` (macOS).
+- Automatisches Update (Windows): Die einzige zusätzliche Verbindung geht zu GitHub (api.github.com, github.com, objects.githubusercontent.com, release-assets.githubusercontent.com), um nach einer neuen Version zu suchen (unter Anwendung abschaltbar). Jedes Installationsprogramm ist signiert (minisign) und wird vor dem Start geprüft; ohne gültige Signatur wird nichts installiert.
 - Automatische Updates (macOS, Sparkle): Die einzige neue Verbindung ist `github.com` (abschaltbar unter Anpassen › Updates); jedes Update wird vor der Installation per EdDSA-Signatur geprüft.
 
 ## Selbst bauen

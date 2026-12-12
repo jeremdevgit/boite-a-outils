@@ -11,9 +11,12 @@
 mod backup;
 mod backup_paths;
 mod clean;
+mod disk_history;
+mod disk_history_store;
 mod display;
 mod usb;
 mod winget;
+mod winget_table;
 mod hwinfo;
 mod pawnio;
 mod sensors;
@@ -22,6 +25,7 @@ mod benchmark_file;
 mod taskbar;
 mod files;
 mod search;
+mod speedtest;
 mod disktree;
 mod install;
 mod install_security;
@@ -62,6 +66,9 @@ enum UserEvent {
 }
 
 static PROXY: OnceLock<Mutex<EventLoopProxy<UserEvent>>> = OnceLock::new();
+/// Démarrage mesuré : début de main(), puis durée jusqu'à la fenêtre prête (affichée dans Application).
+static START: OnceLock<std::time::Instant> = OnceLock::new();
+static READY_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 static CANCEL: OnceLock<Mutex<HashMap<u64, Arc<AtomicBool>>>> = OnceLock::new();
 
 fn post(e: UserEvent) {
@@ -108,6 +115,14 @@ fn asset(path: &str) -> Option<(&'static [u8], &'static str)> {
         "hw.js" => (include_bytes!("../ui/hw.js"), "text/javascript; charset=utf-8"),
         "pro.js" => (include_bytes!("../ui/pro.js"), "text/javascript; charset=utf-8"),
         "disk.js" => (include_bytes!("../ui/disk.js"), "text/javascript; charset=utf-8"),
+        "appli.js" => (include_bytes!("../ui/appli.js"), "text/javascript; charset=utf-8"),
+        "pure.js" => (include_bytes!("../ui/pure.js"), "text/javascript; charset=utf-8"),
+        "virt.js" => (include_bytes!("../ui/virt.js"), "text/javascript; charset=utf-8"),
+        "histo.js" => (include_bytes!("../ui/histo.js"), "text/javascript; charset=utf-8"),
+        "net.js" => (include_bytes!("../ui/net.js"), "text/javascript; charset=utf-8"),
+        "bat.js" => (include_bytes!("../ui/bat.js"), "text/javascript; charset=utf-8"),
+        "logiciels.js" => (include_bytes!("../ui/logiciels.js"), "text/javascript; charset=utf-8"),
+        "theme.js" => (include_bytes!("../ui/theme.js"), "text/javascript; charset=utf-8"),
         "maj.js" => (include_bytes!("../ui/maj.js"), "text/javascript; charset=utf-8"),
         "langue.js" => (include_bytes!("../ui/langue.js"), "text/javascript; charset=utf-8"),
         "rapport.js" => (include_bytes!("../ui/rapport.js"), "text/javascript; charset=utf-8"),
@@ -185,17 +200,36 @@ fn window_icon() -> Option<tao::window::Icon> {
 }
 
 fn dark_title_bar(hwnd: isize) {
+    set_title_bar(hwnd, true);
+}
+
+/// Barre de titre sombre ou claire, assortie au thème de l'interface.
+fn set_title_bar(hwnd: isize, dark: bool) {
     use windows_sys::Win32::Graphics::Dwm::DwmSetWindowAttribute;
-    let on: i32 = 1;
+    let on: i32 = dark as i32;
     unsafe {
         // DWMWA_USE_IMMERSIVE_DARK_MODE
         DwmSetWindowAttribute(hwnd as _, 20, &on as *const i32 as _, 4);
     }
 }
 
-/// Journal du nettoyage automatique (un fichier texte dans le dossier de données de l'utilisateur).
-fn auto_log_path() -> PathBuf {
-    win::data_dir().join("nettoyage-auto.log")
+/// Journal du nettoyage automatique. Écriture : dossier de données de l'opération (magasin privé
+/// protégé si le processus est élevé, jamais %LOCALAPPDATA% dans ce cas).
+fn auto_log_path() -> Result<PathBuf, String> {
+    win::operation_data_dir().map(|d| d.join("nettoyage-auto.log"))
+}
+
+/// Lecture d'affichage seul (texte plafonné, échappé par l'interface). En mode élevé, le journal écrit
+/// par la tâche planifiée (processus non élevé) est lu sous jeton utilisateur, jamais avec les droits admin.
+fn auto_log_read() -> String {
+    const MAX: usize = 256 * 1024;
+    let read = |p: PathBuf| std::fs::read(p).map(|b| String::from_utf8_lossy(&b[b.len().saturating_sub(MAX)..]).into_owned()).unwrap_or_default();
+    if win::is_elevated() {
+        let user_log = win::data_dir().join("nettoyage-auto.log");
+        user_context::as_standard_user(|| read(user_log)).unwrap_or_default()
+    } else {
+        auto_log_path().map(read).unwrap_or_default()
+    }
 }
 
 /// Nettoyage sans interface : uniquement les catégories autorisées (planner::SAFE_CATS).
@@ -212,7 +246,7 @@ fn auto_clean() -> i32 {
                 .collect()
         })
         .unwrap_or_default();
-    let ok = std::fs::OpenOptions::new().create(true).append(true).open(auto_log_path()).and_then(|mut f| {
+    let ok = std::fs::OpenOptions::new().create(true).append(true).open(auto_log_path().unwrap_or_default()).and_then(|mut f| {
         for l in &lines {
             writeln!(f, "{l}")?;
         }
@@ -236,13 +270,15 @@ fn schtasks(args: &[String]) -> Result<String, String> {
     }
 }
 
-fn plan_config_path() -> PathBuf {
-    win::data_dir().join("planificateur.json")
+/// Réglage de la tâche : jamais dans %LOCALAPPDATA% en mode élevé (magasin privé protégé) ; l'ancien
+/// fichier d'une version précédente n'est pas repris.
+fn plan_config_path() -> Result<PathBuf, String> {
+    win::operation_data_dir().map(|d| d.join("planificateur.json"))
 }
 
 /// Réglage enregistré : fréquence et exécutable ciblé par la tâche (le chemin est celui du moment de l'activation).
 fn plan_saved() -> (Option<planner::Freq>, Option<String>) {
-    let v = std::fs::read(plan_config_path()).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok());
+    let v = plan_config_path().ok().and_then(|p| std::fs::read(p).ok()).and_then(|b| serde_json::from_slice::<Value>(&b).ok());
     let freq = v.as_ref().and_then(|v| v["freq"].as_str().and_then(planner::Freq::parse));
     let exe = v.as_ref().and_then(|v| v["exe"].as_str().map(str::to_string));
     (freq, exe)
@@ -255,7 +291,7 @@ fn plan_get() -> Value {
     let (freq, exe) = plan_saved();
     let freq = freq.filter(|_| enabled);
     let target_missing = enabled && exe.as_deref().is_some_and(|e| !std::path::Path::new(e).exists());
-    let log = std::fs::read_to_string(auto_log_path()).unwrap_or_default();
+    let log = auto_log_read();
     let cats: Vec<Value> = clean::CATS.iter().filter(|c| clean::auto_ids().iter().any(|i| i == c.id)).map(|c| json!({ "id": c.id, "label": c.label })).collect();
     json!({ "enabled": enabled, "freq": freq.map(|f| f.id()), "targetMissing": target_missing, "cats": cats, "log": planner::tail(&log, 30) })
 }
@@ -267,7 +303,9 @@ fn plan_set(freq: &str) -> Result<Value, String> {
         if schtasks(&planner::query_args()).is_ok() {
             schtasks(&planner::delete_args())?;
         }
-        let _ = std::fs::remove_file(plan_config_path());
+        if let Ok(p) = plan_config_path() {
+            let _ = std::fs::remove_file(p);
+        }
         return Ok(plan_get());
     }
     let f = planner::Freq::parse(freq).ok_or(planner::ERR_FREQ)?;
@@ -275,7 +313,7 @@ fn plan_set(freq: &str) -> Result<Value, String> {
     let exe = exe.to_string_lossy().to_string();
     planner::validate_exe(&exe)?;
     schtasks(&planner::create_args(f, &exe))?;
-    std::fs::write(plan_config_path(), json!({ "freq": f.id(), "exe": exe }).to_string()).map_err(|e| e.to_string())?;
+    std::fs::write(plan_config_path()?, json!({ "freq": f.id(), "exe": exe }).to_string()).map_err(|e| e.to_string())?;
     Ok(plan_get())
 }
 
@@ -303,6 +341,7 @@ fn report_save(html: &str) -> Result<Value, String> {
 }
 
 fn main() {
+    let _ = START.set(std::time::Instant::now());
     langue::depuis_windows();
     runtime::install_panic_message();
     let args: Vec<String> = std::env::args().collect();
@@ -336,7 +375,9 @@ fn main() {
         return;
     }
 
-    plan_repair();
+    // tâches de fond : ni la tâche planifiée ni l'historique ne retardent l'ouverture de la fenêtre
+    std::thread::spawn(plan_repair);
+    std::thread::spawn(disk_history_store::record_now);
 
     if !runtime::ensure_webview2() {
         return;
@@ -411,6 +452,7 @@ fn main() {
                 let Ok(v) = serde_json::from_str::<Value>(&msg) else { return };
                 if v["cmd"] == "ready" && !shown {
                     shown = true;
+                    READY_MS.store(START.get().map_or(0, |t| t.elapsed().as_millis() as u64), Ordering::Relaxed);
                     #[cfg(feature = "test-hooks")]
                     if let Some(geo) = std::env::var("BAO_SHOW_AT").ok().filter(|_| testing()) {
                         let n: Vec<f64> = geo.split(',').filter_map(|x| x.parse().ok()).collect();
@@ -424,6 +466,10 @@ fn main() {
                 if v["cmd"] == "ready" {
                     // langue choisie dans l'interface, pour les messages de Windows
                     langue::definir(v["lang"].as_str().unwrap_or(""));
+                    return;
+                }
+                if v["cmd"] == "theme" {
+                    set_title_bar(window.hwnd() as isize, v["dark"].as_bool().unwrap_or(true));
                     return;
                 }
                 if v["cmd"] == "log" {
@@ -538,6 +584,7 @@ fn run(cmd: &str, a: &Value, cancel: &AtomicBool, progress: &(dyn Fn(Value) + Sy
             let (total, avail) = win::memory();
             Ok(json!({
                 "elevated": win::is_elevated(),
+                "startMs": READY_MS.load(Ordering::Relaxed),
                 "version": env!("CARGO_PKG_VERSION"),
                 "memory": { "total": total, "available": avail },
                 "drives": win::drives().into_iter().map(|(d, t, f)| json!({ "drive": d, "total": t, "free": f })).collect::<Vec<_>>(),
@@ -561,6 +608,8 @@ fn run(cmd: &str, a: &Value, cancel: &AtomicBool, progress: &(dyn Fn(Value) + Sy
             Ok(r)
         }
         // mise à jour signée : la vérification ne touche pas au disque ; l'installation n'utilise que la version trouvée
+        "net.speedtest" => speedtest::run(cancel, progress),
+        "disk.history" => Ok(disk_history_store::report()),
         "update.check" => update::check(),
         "update.outcome" => Ok(update::outcome()),
         "update.install" => {
@@ -837,6 +886,16 @@ fn run(cmd: &str, a: &Value, cancel: &AtomicBool, progress: &(dyn Fn(Value) + Sy
             if r["ok"] == true {
                 journal::add(&format!("Installé : {}", a["name"].as_str().unwrap_or(id)), "", "", Value::Null);
             }
+            Ok(r)
+        }
+        // mises à jour disponibles (lecture), puis une par une avec inscription dans l'Historique
+        "winget.upgrades" => winget::upgrades(),
+        "winget.upgrade" => {
+            let id = a["id"].as_str().unwrap_or("");
+            let r = winget::upgrade(id, cancel, &|l| progress(json!({ "line": l })))?;
+            let name = a["name"].as_str().unwrap_or(id);
+            let title = if r["ok"].as_bool() == Some(true) { format!("Logiciel mis à jour : {name}") } else { format!("Échec de la mise à jour : {name}") };
+            journal::add(&title, r["message"].as_str().unwrap_or(""), "", Value::Null);
             Ok(r)
         }
         "winget.upgradeAll" => {
