@@ -147,4 +147,71 @@ mod tests {
             vec!["/Delete", "/TN", "BoiteAOutils\\NettoyageAuto", "/F"]
         );
     }
+
+    const XML_HEAD: &str =
+        "<?xml version=\"1.0\" encoding=\"UTF-16\"?><Task><Triggers><CalendarTrigger>";
+    fn xml(schedule: &str, cmd: &str) -> String {
+        format!("{XML_HEAD}{schedule}</CalendarTrigger></Triggers><Actions><Exec><Command>{cmd}</Command><Arguments>--auto-clean</Arguments></Exec></Actions></Task>")
+    }
+
+    #[test]
+    fn legacy_task_frequency_comes_from_the_xml() {
+        assert_eq!(
+            freq_from_xml(&xml(
+                "<ScheduleByDay><DaysInterval>1</DaysInterval></ScheduleByDay>",
+                "x"
+            )),
+            Some(Freq::Daily)
+        );
+        assert_eq!(
+            freq_from_xml(&xml(
+                "<ScheduleByWeek><WeeksInterval>1</WeeksInterval></ScheduleByWeek>",
+                "x"
+            )),
+            Some(Freq::Weekly)
+        );
+        assert_eq!(
+            freq_from_xml(&xml("<ScheduleByMonth><Months/></ScheduleByMonth>", "x")),
+            Some(Freq::Monthly)
+        );
+        // ambigu, absent ou illisible : pas de fréquence inventée
+        assert_eq!(
+            freq_from_xml(&xml("<ScheduleByDay/><ScheduleByWeek/>", "x")),
+            None
+        );
+        assert_eq!(freq_from_xml(&xml("", "x")), None);
+        assert_eq!(freq_from_xml(""), None);
+        assert_eq!(freq_from_xml("n'importe quoi"), None);
+        // sortie en UTF-16 lue octet par octet : les NUL sont ignorés
+        let wide: String = xml("<ScheduleByDay/>", "x")
+            .chars()
+            .flat_map(|c| [c, '\0'])
+            .collect();
+        assert_eq!(freq_from_xml(&wide), Some(Freq::Daily));
+    }
+
+    #[test]
+    fn legacy_task_executable_comes_from_the_xml() {
+        let ok = xml(
+            "<ScheduleByDay/>",
+            "C:\\Program Files\\BoiteAOutils\\BoiteAOutils.exe",
+        );
+        assert_eq!(
+            exe_from_xml(&ok).as_deref(),
+            Some("C:\\Program Files\\BoiteAOutils\\BoiteAOutils.exe")
+        );
+        assert_eq!(
+            exe_from_xml(&xml("", "\"C:\\a\\b.exe\"")).as_deref(),
+            Some("C:\\a\\b.exe")
+        );
+        for bad in ["", "   ", "<x>", "a\"b", &"C:\\".repeat(300)] {
+            assert_eq!(exe_from_xml(&xml("", bad)), None, "{bad}");
+        }
+        assert_eq!(exe_from_xml("pas de commande"), None);
+        // le réglage hérité est recibler : le chemin lu diffère de l'exécutable courant
+        assert!(needs_rewrite(
+            exe_from_xml(&ok).as_deref(),
+            "D:\\autre\\BoiteAOutils.exe"
+        ));
+    }
 }

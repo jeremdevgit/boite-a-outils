@@ -551,7 +551,7 @@ views.report = async (v, live) => {
   const sel = $('#pl-freq', v), box = $('#pl-state', v);
   const show = p => {
     sel.value = p.enabled && p.freq ? p.freq : 'off';
-    box.innerHTML = `${p.targetMissing ? `<div class="note warn">${esc(trad('Le programme planifié est introuvable : réactivez le nettoyage automatique depuis cette application.'))}</div>` : ''}<h3>Catégories nettoyées automatiquement</h3><ul>${p.cats.map(c => `<li>${esc(c.label)}</li>`).join('')}</ul>
+    box.innerHTML = `${p.enabled && !p.freq ? `<div class="note info">${esc(trad('Nettoyage automatique activé (fréquence à confirmer) : choisissez la fréquence ci-dessus pour la confirmer.'))}</div>` : ''}${p.targetMissing ? `<div class="note warn">${esc(trad('Le programme planifié est introuvable : réactivez le nettoyage automatique depuis cette application.'))}</div>` : ''}<h3>Catégories nettoyées automatiquement</h3><ul>${p.cats.map(c => `<li>${esc(c.label)}</li>`).join('')}</ul>
       <p class="muted small">Ces caches sont supprimés définitivement ; les applications les recréent seules.</p>
       <p class="muted small">Le nettoyage automatique ne s'exécute que lorsque vous êtes connecté à Windows.</p>
       <h3>Journal du nettoyage automatique</h3>${p.log.length ? `<div class="mono small break">${p.log.map(l => { const [d, id, freed, , skipped] = l.split('\t'); return `<div>${esc(d)} · ${esc(id)} · ${esc(fmtSize(+freed))}${+skipped ? ' · ' + esc(plural(+skipped, 'fichier gardé', 'fichiers gardés')) : ''}</div>`; }).reverse().join('')}</div>` : '<p class="muted">Aucun nettoyage automatique pour l\'instant.</p>'}`;

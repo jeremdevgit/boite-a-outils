@@ -281,7 +281,16 @@ fn plan_saved() -> (Option<planner::Freq>, Option<String>) {
     let v = plan_config_path().ok().and_then(|p| std::fs::read(p).ok()).and_then(|b| serde_json::from_slice::<Value>(&b).ok());
     let freq = v.as_ref().and_then(|v| v["freq"].as_str().and_then(planner::Freq::parse));
     let exe = v.as_ref().and_then(|v| v["exe"].as_str().map(str::to_string));
-    (freq, exe)
+    if freq.is_some() && exe.is_some() {
+        return (freq, exe);
+    }
+    // tâche héritée sans fichier de réglage : fréquence et exécutable relus dans le XML de la tâche
+    let mut args = planner::query_args();
+    args.push("/XML".into());
+    match schtasks(&args) {
+        Ok(xml) => (freq.or_else(|| planner::freq_from_xml(&xml)), exe.or_else(|| planner::exe_from_xml(&xml))),
+        Err(_) => (freq, exe),
+    }
 }
 
 /// État du nettoyage automatique : la tâche planifiée fait foi, la fréquence vient du fichier de réglage.
