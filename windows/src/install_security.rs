@@ -338,6 +338,20 @@ mod platform {
     #[cfg(test)]
     mod windows_tests {
         use super::*;
+        /// System32 par l'API (jamais %SystemRoot%), sans dépendre du module win.
+        fn system32() -> PathBuf {
+            use windows_sys::Win32::System::Com::CoTaskMemFree;
+            use windows_sys::Win32::UI::Shell::{FOLDERID_System, SHGetKnownFolderPath};
+            let mut p = std::ptr::null_mut();
+            assert_eq!(unsafe { SHGetKnownFolderPath(&FOLDERID_System, 0, std::ptr::null_mut(), &mut p) }, 0);
+            let mut n = 0;
+            while unsafe { *p.add(n) } != 0 {
+                n += 1;
+            }
+            let path = PathBuf::from(String::from_utf16_lossy(unsafe { std::slice::from_raw_parts(p, n) }));
+            unsafe { CoTaskMemFree(p.cast()) };
+            path
+        }
         use std::sync::atomic::{AtomicU64, Ordering};
         static NEXT_ROOT: AtomicU64 = AtomicU64::new(0);
         fn root() -> PathBuf {
@@ -377,7 +391,7 @@ mod platform {
             std::fs::write(&file, b"demo").unwrap();
             seal_file(&file).unwrap();
             assert!(trusted(&file));
-            let command = crate::win::system_tool("icacls.exe");
+            let command = system32().join("icacls.exe");
             assert!(std::process::Command::new(command)
                 .arg(&p)
                 .args(["/grant", "*S-1-1-0:(OI)(CI)M", "/Q"])
@@ -394,7 +408,7 @@ mod platform {
             prepare(&p).unwrap();
             let child = p.join("concurrent-winner");
             std::fs::create_dir(&child).unwrap();
-            let command = crate::win::system_tool("icacls.exe");
+            let command = system32().join("icacls.exe");
             assert!(std::process::Command::new(command)
                 .arg(&child)
                 // Full control guarantees the fixture has dangerous WRITE_DAC
@@ -430,9 +444,9 @@ mod platform {
         fn junction_ancestor_rejected() {
             let p = root();
             prepare(&p).unwrap();
-            let target = crate::win::windows_dir().join("System32");
+            let target = system32();
             let junction = p.join("link");
-            let command = crate::win::system_tool(r"WindowsPowerShell\v1.0\powershell.exe");
+            let command = system32().join(r"WindowsPowerShell\v1.0\powershell.exe");
             // Paths are fresh test fixtures, not external input. Use PowerShell's
             // native junction creation rather than cmd.exe's special quoting.
             let script = format!("$ErrorActionPreference='Stop'; New-Item -ItemType Junction -Path '{}' -Target '{}' | Out-Null", junction.display(), target.display());
