@@ -68,10 +68,10 @@ pub fn run(mode: Mode, args: &[String]) {
         return;
     }
 
-    let webview_dir = match crate::win::operation_data_dir() {
-        Ok(dir) => dir.join("WebView2-Setup"),
+    let webview_dir = match crate::win::webview_data_dir("WebView2-Setup") {
+        Ok(dir) => dir,
         Err(e) => {
-            crate::runtime::webview_failed(&e);
+            crate::runtime::webview_failed(&e, None);
             return;
         }
     };
@@ -89,7 +89,7 @@ pub fn run(mode: Mode, args: &[String]) {
     crate::dark_title_bar(window.hwnd() as isize);
     let p = proxy.clone();
     let png = crate::icon_png();
-    let mut ctx = wry::WebContext::new(Some(webview_dir));
+    let mut ctx = wry::WebContext::new(Some(webview_dir.clone()));
     let webview = WebViewBuilder::new_with_web_context(&mut ctx)
         .with_background_color((14, 16, 24, 255))
         .with_custom_protocol("bao".into(), move |_id, req| {
@@ -110,7 +110,7 @@ pub fn run(mode: Mode, args: &[String]) {
         .build(&window);
     let webview = match webview {
         Ok(w) => w,
-        Err(e) => return crate::runtime::webview_failed(&e),
+        Err(e) => return crate::runtime::webview_failed(&e, Some(&webview_dir)),
     };
 
     event_loop.run(move |event, _, flow| {

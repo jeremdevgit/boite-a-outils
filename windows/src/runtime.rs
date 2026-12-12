@@ -9,6 +9,8 @@ use windows_sys::Win32::UI::WindowsAndMessaging::*;
 const TITLE: &str = "Boîte à outils";
 const CLIENT: &str = "Microsoft\\EdgeUpdate\\Clients\\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}";
 const DOWNLOAD_PAGE: &str = "https://developer.microsoft.com/microsoft-edge/webview2/";
+/// Où signaler un démarrage impossible (affiché, jamais ouvert d'office).
+const HELP_ISSUES: &str = "https://github.com/jeremdevgit/boite-a-outils/issues";
 
 pub fn message(text: &str, flags: u32) -> i32 {
     let (t, c) = (w(text), w(TITLE));
@@ -71,8 +73,17 @@ pub fn ensure_webview2() -> bool {
 }
 
 /// Le moteur est inscrit mais refuse de démarrer (installation abîmée, dossier
-/// de données bloqué, antivirus) : explication et pistes, pas de fermeture muette.
-pub fn webview_failed(error: &dyn std::fmt::Display) {
-    message(&format!("{}\n{error}\n\n{}", crate::langue::tr("L'interface n'a pas pu démarrer :"), crate::langue::tr("Réparez « Microsoft Edge WebView2 Runtime » depuis Paramètres > Applications, ou réinstallez-le depuis la page qui va s'ouvrir, puis relancez la Boîte à outils.")), MB_OK | MB_ICONERROR);
-    crate::win::shell_open(DOWNLOAD_PAGE);
+/// de données bloqué, antivirus) : explication, dossier concerné et lien d'aide
+/// proposé (jamais ouvert d'office), pas de fermeture muette.
+pub fn webview_failed(error: &dyn std::fmt::Display, folder: Option<&std::path::Path>) {
+    let tr = crate::langue::tr;
+    let mut text = format!("{}\n{error}\n\n", tr("L'interface n'a pas pu démarrer :"));
+    if let Some(dir) = folder {
+        text += &format!("{}\n{}\n\n", tr("Dossier de données de l'interface :"), dir.display());
+    }
+    text += tr("Relancez la Boîte à outils. Si le problème revient, vérifiez qu'un antivirus ou l'« Accès contrôlé aux dossiers » de Windows ne bloque pas ce dossier, puis réparez « Microsoft Edge WebView2 Runtime » depuis Paramètres > Applications. Pour signaler le problème :");
+    text += &format!("\n{HELP_ISSUES}\n\n{}", tr("Ouvrir la page d'aide de Microsoft WebView2 (réparation, réinstallation) ?"));
+    if message(&text, MB_YESNO | MB_ICONERROR) == IDYES {
+        crate::win::shell_open(DOWNLOAD_PAGE);
+    }
 }

@@ -17,13 +17,7 @@ pub fn data_dir() -> PathBuf {
     let base = std::env::var_os("LOCALAPPDATA")
         .map(PathBuf::from)
         .unwrap_or_else(std::env::temp_dir);
-    let d = base.join(
-        if cfg!(feature = "test-hooks") && std::env::var_os("BAO_TEST").is_some() {
-            "BoiteAOutilsTest"
-        } else {
-            "BoiteAOutils"
-        },
-    );
+    let d = base.join(app_dir_name());
     // En mode élevé, le chemin dérive d'une variable d'environnement modifiable par l'utilisateur :
     // jamais de création avec les droits administrateur (seulement sous jeton utilisateur).
     if is_elevated() {
@@ -79,6 +73,143 @@ pub fn operation_data_dir() -> Result<PathBuf, String> {
         return Err(crate::install_security::UNSAFE_DIRECTORY.into());
     }
     Ok(result)
+}
+
+/// Dossier des données de WebView2 (cache et stockage de l'interface), sous-dossier `name`.
+///
+/// Il doit appartenir à l'identité sous laquelle WebView2 fait tourner son navigateur,
+/// sinon Edge affiche « ne peut pas lire ni écrire dans son répertoire de données » :
+/// - mode limité : le navigateur a le jeton de l'utilisateur → %LOCALAPPDATA%\BoiteAOutils ;
+/// - administrateur sans jeton scindé (UAC désactivé, compte Administrateur intégré) :
+///   le navigateur garde les droits administrateur → magasin privé protégé ;
+/// - administrateur via l'invite UAC (jeton scindé) : WebView2 relance son navigateur sans
+///   les droits, sous l'utilisateur du bureau (intégrité moyenne) ; le magasin privé lui est
+///   fermé → dossier local de cet utilisateur. Rien n'y est créé ni lu avec les droits
+///   administrateur : seul le navigateur dé-élevé y écrit, et le magasin privé reste fermé.
+pub fn webview_data_dir(name: &str) -> Result<PathBuf, String> {
+    let elevated = is_elevated();
+    webview_data_dir_for(name, elevated, elevated && split_token())
+}
+
+/// Choix du dossier selon l'élévation et la présence d'un jeton scindé (testable sur la CI,
+/// dont les serveurs n'ont pas de jeton scindé).
+pub fn webview_data_dir_for(name: &str, elevated: bool, split: bool) -> Result<PathBuf, String> {
+    if !elevated {
+        return Ok(data_dir().join(name));
+    }
+    if !split {
+        return operation_data_dir().map(|d| d.join(name));
+    }
+    let local = session_user_sid()
+        .and_then(|sid| profile_dir(&sid))
+        .map(|p| p.join("AppData").join("Local"))
+        .or_else(|| std::env::var_os("LOCALAPPDATA").map(PathBuf::from))
+        .filter(|p| p.is_absolute())
+        .ok_or_else(|| crate::install_security::PERMISSIONS_FAILED.to_string())?;
+    // distinct du mode limité : deux fenêtres (élevée et limitée) ne partagent pas un navigateur
+    Ok(local.join(app_dir_name()).join(format!("{name}-Admin")))
+}
+
+fn app_dir_name() -> &'static str {
+    if cfg!(feature = "test-hooks") && std::env::var_os("BAO_TEST").is_some() {
+        "BoiteAOutilsTest"
+    } else {
+        "BoiteAOutils"
+    }
+}
+
+/// Vrai si le processus est élevé par l'invite UAC (jeton lié non élevé disponible).
+fn split_token() -> bool {
+    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::Security::{GetTokenInformation, TokenElevationType, TokenElevationTypeFull, TOKEN_QUERY};
+    use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
+    let mut token = std::ptr::null_mut();
+    if unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) } == 0 {
+        return false;
+    }
+    let mut kind: i32 = 0;
+    let mut len = 0;
+    let ok = unsafe {
+        GetTokenInformation(
+            token,
+            TokenElevationType,
+            (&mut kind as *mut i32).cast(),
+            std::mem::size_of::<i32>() as u32,
+            &mut len,
+        )
+    };
+    unsafe {
+        CloseHandle(token);
+    }
+    ok != 0 && kind == TokenElevationTypeFull
+}
+
+/// SID de l'utilisateur ouvert sur le bureau de cette session. Il diffère du compte élevé
+/// quand un utilisateur standard saisit les identifiants d'un administrateur, ou avec la
+/// « Protection administrateur » de Windows 11 (compte administrateur distinct).
+pub fn session_user_sid() -> Option<String> {
+    use windows_sys::Win32::Security::{LookupAccountNameW, SID_NAME_USE};
+    use windows_sys::Win32::System::RemoteDesktop::{
+        WTSDomainName, WTSFreeMemory, WTSQuerySessionInformationW, WTSUserName,
+        WTS_CURRENT_SERVER_HANDLE, WTS_CURRENT_SESSION, WTS_INFO_CLASS,
+    };
+    fn query(class: WTS_INFO_CLASS) -> Option<String> {
+        let mut buf = std::ptr::null_mut();
+        let mut bytes = 0;
+        if unsafe {
+            WTSQuerySessionInformationW(WTS_CURRENT_SERVER_HANDLE, WTS_CURRENT_SESSION, class, &mut buf, &mut bytes)
+        } == 0
+            || buf.is_null()
+        {
+            return None;
+        }
+        let units = (bytes as usize / 2).min(1024);
+        let slice = unsafe { std::slice::from_raw_parts(buf, units) };
+        let text = String::from_utf16_lossy(&slice[..slice.iter().position(|c| *c == 0).unwrap_or(units)]);
+        unsafe { WTSFreeMemory(buf.cast()) };
+        Some(text)
+    }
+    let user = query(WTSUserName).filter(|u| !u.is_empty())?;
+    let domain = query(WTSDomainName).unwrap_or_default();
+    let account = w(&if domain.is_empty() { user } else { format!("{domain}\\{user}") });
+    let (mut sid_len, mut dom_len, mut kind): (u32, u32, SID_NAME_USE) = (0, 0, 0);
+    unsafe {
+        LookupAccountNameW(std::ptr::null(), account.as_ptr(), std::ptr::null_mut(), &mut sid_len, std::ptr::null_mut(), &mut dom_len, &mut kind);
+    }
+    if sid_len == 0 || sid_len > 256 || dom_len > 1024 {
+        return None;
+    }
+    let mut sid = vec![0u8; sid_len as usize];
+    let mut dom = vec![0u16; dom_len.max(1) as usize];
+    if unsafe {
+        LookupAccountNameW(std::ptr::null(), account.as_ptr(), sid.as_mut_ptr().cast(), &mut sid_len, dom.as_mut_ptr(), &mut dom_len, &mut kind)
+    } == 0
+    {
+        return None;
+    }
+    unsafe { crate::user_context::sid_text(sid.as_mut_ptr().cast()) }.ok()
+}
+
+/// Dossier de profil d'un compte, lu dans HKLM (non modifiable par l'utilisateur ;
+/// une valeur REG_EXPAND_SZ y est développée par RegGetValueW).
+fn profile_dir(sid: &str) -> Option<PathBuf> {
+    use windows_sys::Win32::System::Registry::{RegGetValueW, HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ};
+    if !sid.starts_with("S-1-") || !sid.bytes().all(|b| b.is_ascii_digit() || b == b'-' || b == b'S') {
+        return None;
+    }
+    let key = w(&format!(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList\{sid}"));
+    let value = w("ProfileImagePath");
+    let mut buf = vec![0u16; 1024];
+    let mut size = (buf.len() * 2) as u32;
+    if unsafe {
+        RegGetValueW(HKEY_LOCAL_MACHINE, key.as_ptr(), value.as_ptr(), RRF_RT_REG_SZ, std::ptr::null_mut(), buf.as_mut_ptr().cast(), &mut size)
+    } != 0
+    {
+        return None;
+    }
+    let n = buf.iter().position(|c| *c == 0).unwrap_or(buf.len());
+    let path = PathBuf::from(String::from_utf16_lossy(&buf[..n]));
+    path.is_absolute().then_some(path)
 }
 
 /// Lecteur de Windows, sans barre oblique (« C: » le plus souvent).

@@ -382,3 +382,44 @@ mod update_store_tests {
         std::fs::remove_dir_all(user).unwrap();
     }
 }
+/// Sous l'UAC (jeton scindé), WebView2 relance son navigateur sans les droits
+/// administrateur (intégrité moyenne, Administrateurs en refus seul). Le dossier
+/// de données de l'interface doit donc être inscriptible par ce jeton filtré, et
+/// le magasin privé, lui, doit rester fermé à ce même jeton.
+#[test]
+fn webview_data_folder_is_writable_by_the_deelevated_browser_only_outside_the_private_store() {
+    std::env::set_var("BAO_TEST", "1");
+    let private = win::operation_data_dir().unwrap();
+    // cause du signalement « ne peut pas lire ni écrire dans son répertoire de données » :
+    // l'ancien emplacement (magasin privé) est refusé au jeton du navigateur dé-élevé
+    let old = private.join("WebView2-App").join("EBWebView");
+    let refused = user_context::as_standard_user(|| std::fs::create_dir_all(&old)).unwrap();
+    assert_eq!(refused.unwrap_err().kind(), std::io::ErrorKind::PermissionDenied);
+    assert!(install_security::trusted(&private));
+
+    // UAC (jeton scindé) : dossier de l'utilisateur du bureau, hors du magasin privé
+    let name = format!("WebView2-{}", unique());
+    let dir = win::webview_data_dir_for(&name, true, true).unwrap();
+    assert!(!dir.starts_with(&private), "{}", dir.display());
+    assert!(dir.is_absolute());
+    let probe = dir.join("EBWebView").join("Local State");
+    user_context::as_standard_user(|| {
+        std::fs::create_dir_all(probe.parent().unwrap())?;
+        std::fs::write(&probe, b"{}")?;
+        std::fs::read(&probe)
+    })
+    .unwrap()
+    .unwrap();
+    std::fs::remove_dir_all(&dir).unwrap();
+
+    // administrateur sans jeton scindé (UAC désactivé, compte Administrateur intégré) :
+    // le navigateur garde les droits, le dossier reste dans le magasin privé
+    assert_eq!(win::webview_data_dir_for(&name, true, false).unwrap(), private.join(&name));
+    // mode limité : dossier de données de l'utilisateur, comme avant
+    assert_eq!(win::webview_data_dir_for(&name, false, false).unwrap(), win::data_dir().join(&name));
+
+    // utilisateur de la session = utilisateur courant sur le serveur de CI
+    if let Some(sid) = win::session_user_sid() {
+        assert_eq!(sid, user_context::current_user_sid().unwrap());
+    }
+}

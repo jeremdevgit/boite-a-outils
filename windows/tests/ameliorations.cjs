@@ -120,6 +120,7 @@ console.log('ameliorations.cjs : OK');
   const ALLOWED = [
     ['win.rs', 'pub fn data_dir'],
     ['win.rs', 'return Ok(data_dir())'],                      // non élevé : même dossier
+    ['win.rs', 'return Ok(data_dir().join(name))'],           // WebView2 non élevé : même dossier
     ['install.rs', 'let data = crate::win::data_dir();'],     // désinstallation : suppression de nos données
     ['main.rs', 'win::data_dir().join("nettoyage-auto.log")'], // lecture d'affichage sous jeton utilisateur
     ['main.rs', '"dataDir": win::data_dir()'],                 // chemin affiché
@@ -140,6 +141,10 @@ console.log('ameliorations.cjs : OK');
   const dd = src('win.rs').split('pub fn data_dir')[1].split('pub fn operation_data_dir')[0];
   assert.ok(/is_elevated\(\)[\s\S]*as_standard_user[\s\S]*else[\s\S]*create_dir_all/.test(dd));
   assert.ok(!/^    let _ = std::fs::create_dir_all\(&d\);/m.test(dd));
+  // WebView2 sous jeton scindé : le chemin de l'utilisateur du bureau est seulement transmis au
+  // navigateur dé-élevé, jamais créé ni lu par le processus élevé
+  const wv = src('win.rs').split('if !split {')[1].split('fn app_dir_name')[0];
+  assert.ok(!/std::fs::|create_dir|File::/.test(wv), 'webview_data_dir_for : aucun accès disque sur le chemin utilisateur');
   assert.ok(!/(?<![A-Za-z_])data_dir\(\)|legacy|read_capped/.test(src('journal.rs')), 'journal.rs ne lit jamais %LOCALAPPDATA% en mode élevé');
   // et ces fichiers-là passent bien par le dossier d'opération
   const must = { 'disk_history_store.rs': 'operation_data_dir', 'usb.rs': 'operation_data_dir', 'main.rs': 'plan_config_path' };

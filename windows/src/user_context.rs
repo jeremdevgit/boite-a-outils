@@ -42,7 +42,7 @@ fn token_buffer(token: HANDLE, class: TOKEN_INFORMATION_CLASS) -> io::Result<Vec
     }
     Ok(buf)
 }
-unsafe fn sid_text(sid: PSID) -> io::Result<String> {
+pub(crate) unsafe fn sid_text(sid: PSID) -> io::Result<String> {
     if sid.is_null() || IsValidSid(sid) == 0 {
         return Err(io::Error::other("invalid user identity"));
     }
