@@ -19,7 +19,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Compilation (Swift Package, release)
-        run: swift build -c release
+        run: swift build -c release -Xswiftc -swift-version -Xswiftc 5   # comme macos/build.sh
 
       - name: Tests fonctionnels
         run: zsh macos/Tests/run_tests.sh
