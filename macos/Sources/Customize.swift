@@ -240,6 +240,7 @@ struct CustomizeView: View {
                     .padding(.horizontal, 24).padding(.bottom, 6).frame(maxWidth: .infinity, alignment: .leading)
             }
             Form {
+                UpdateSettingsSection()
                 Section("Apparence") {
                     Picker("Thème", selection: Binding(get: { model.style }, set: { model.setStyle($0) })) {
                         Text("Clair").tag(0); Text("Sombre").tag(1); Text("Automatique").tag(2)

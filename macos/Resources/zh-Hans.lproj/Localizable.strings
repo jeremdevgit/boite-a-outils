@@ -944,3 +944,7 @@
 "Le programme planifié est introuvable : réactivez le nettoyage automatique depuis cette application." = "找不到计划的程序：请在此 App 中重新启用自动清理。";
 "Seuls les fichiers modifiés depuis plus d'un jour sont placés dans la Corbeille : ils restent récupérables." = "只有超过一天未修改的文件会被移到废纸篓：它们仍可恢复。";
 "%@ déplacés vers la Corbeille" = "%@ 已移到废纸篓";
+"Rechercher les mises à jour…" = "检查更新…";
+"Rechercher les mises à jour automatiquement" = "自动检查更新";
+"Rechercher maintenant" = "立即检查";
+"Seule connexion ajoutée : github.com. La mise à jour est vérifiée par signature avant installation." = "新增的唯一连接：github.com。安装前会验证更新的签名。";

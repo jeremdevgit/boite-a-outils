@@ -944,3 +944,7 @@
 "Le programme planifié est introuvable : réactivez le nettoyage automatique depuis cette application." = "予定されたプログラムが見つかりません。このアプリで自動クリーンアップをもう一度有効にしてください。";
 "Seuls les fichiers modifiés depuis plus d'un jour sont placés dans la Corbeille : ils restent récupérables." = "1 日以上変更されていないファイルだけがゴミ箱に移動されます。元に戻すことができます。";
 "%@ déplacés vers la Corbeille" = "%@ をゴミ箱に移動しました";
+"Rechercher les mises à jour…" = "アップデートを確認…";
+"Rechercher les mises à jour automatiquement" = "アップデートを自動的に確認";
+"Rechercher maintenant" = "今すぐ確認";
+"Seule connexion ajoutée : github.com. La mise à jour est vérifiée par signature avant installation." = "追加される接続先は github.com のみです。インストール前にアップデートの署名を検証します。";

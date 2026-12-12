@@ -88,3 +88,15 @@ Désactivé par défaut. Une fois activé, un LaunchAgent utilisateur (`~/Librar
 launchctl bootout gui/$(id -u)/com.boiteaoutils.mac.autoclean
 rm ~/Library/LaunchAgents/com.boiteaoutils.mac.autoclean.plist
 ```
+
+## Mise à jour automatique (Sparkle)
+
+L'app interroge `https://github.com/jeremdevgit/boite-a-outils/releases/download/canal-maj-macos/appcast.xml`.
+`canal-maj-macos` est une release permanente marquée préversion (jamais « latest ») : les releases Windows
+seules ne peuvent donc pas casser les mises à jour du Mac. L'appcast pointe vers le `.zip` de la release du tag
+(URL absolue). Pour publier une version macOS :
+
+1. Augmenter `CFBundleVersion` (Sparkle compare ce numéro) et la version dans `Resources/Info.plist`, avec une section « macOS X.Y.Z » dans `CHANGELOG.md`.
+2. Monter le volume chiffré (OpenSSL 3/4 requis, `brew install openssl`), puis `RELEASE_TAG=vA.B.C ./make_installer.sh` : produit `.dmg`, `.pkg`, `.zip`, `appcast.xml`. Le script vérifie que la clé privée correspond à `SUPublicEDKey` (la graine n'est jamais écrite sur disque) et que la section « macOS X.Y.Z » est la plus récente du CHANGELOG. Il ne publie rien.
+3. Publier la release `vA.B.C` avec le `.zip`, le `.dmg` et le `.pkg`.
+4. `PUBLISH_APPCAST=1 RELEASE_TAG=vA.B.C ./make_installer.sh` : **ne reconstruit pas**. Télécharge le `.zip` de la release, vérifie taille, SHA-256 et signature EdDSA face au `dist/appcast.xml` existant, refuse un numéro de build non supérieur à celui de l'appcast en ligne, puis téléverse l'appcast sur `canal-maj-macos`.

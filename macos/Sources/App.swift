@@ -25,6 +25,7 @@ struct BoiteAOutilsApp: App {
             CommandGroup(replacing: .newItem) {}
             CommandGroup(replacing: .appInfo) {
                 Button("À propos de Boîte à outils") { AppDelegate.showAbout() }
+                CheckForUpdatesCommand()
             }
         }
 
@@ -43,6 +44,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // Sparkle starts its scheduled checks here (never in the headless cleaning launched by the LaunchAgent).
+        _ = Updater.shared
         ClipboardHistory.shared.start()
         if WindowSnapper.shared.enabled { WindowSnapper.shared.register() }
         SecurityMonitor.shared.configure()
