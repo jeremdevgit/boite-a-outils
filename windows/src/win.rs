@@ -14,11 +14,10 @@ pub fn w(s: &str) -> Vec<u16> {
 
 /// Dossier de données : %LOCALAPPDATA%\BoiteAOutils (historique, sauvegardes .reg).
 pub fn data_dir() -> PathBuf {
-    let base = std::env::var_os("LOCALAPPDATA")
-        .map(PathBuf::from)
-        .unwrap_or_else(std::env::temp_dir);
+    let base = known_folder(&FOLDERID_LocalAppData)
+        .unwrap_or_else(|| PathBuf::from(r"\\?\invalid-local-appdata"));
     let d = base.join(app_dir_name());
-    // En mode élevé, le chemin dérive d'une variable d'environnement modifiable par l'utilisateur :
+    // En mode élevé, ce dossier appartient à l'utilisateur et reste modifiable par lui :
     // jamais de création avec les droits administrateur (seulement sous jeton utilisateur).
     if is_elevated() {
         let dir = d.clone();
@@ -209,9 +208,20 @@ pub fn token_elevated(token: windows_sys::Win32::Foundation::HANDLE) -> Option<b
 
 /// %LOCALAPPDATA% de l'utilisateur du jeton (suit un dossier déplacé, comptes de domaine ou Entra).
 pub fn shell_local_appdata(token: windows_sys::Win32::Foundation::HANDLE) -> Option<PathBuf> {
+    known_folder_for(&FOLDERID_LocalAppData, token)
+}
+
+/// Dossier connu de Windows pour le processus courant, lu par l'API et jamais par une variable
+/// d'environnement (SystemRoot, ProgramFiles, LOCALAPPDATA… sont modifiables par l'utilisateur,
+/// HKCU\Environment ou environnement hérité avant une élévation).
+pub fn known_folder(id: &windows_sys::core::GUID) -> Option<PathBuf> {
+    known_folder_for(id, std::ptr::null_mut())
+}
+
+fn known_folder_for(id: &windows_sys::core::GUID, token: windows_sys::Win32::Foundation::HANDLE) -> Option<PathBuf> {
     use windows_sys::Win32::System::Com::CoTaskMemFree;
     let mut p = std::ptr::null_mut();
-    let hr = unsafe { SHGetKnownFolderPath(&FOLDERID_LocalAppData, 0, token, &mut p) };
+    let hr = unsafe { SHGetKnownFolderPath(id, 0, token, &mut p) };
     if hr != 0 || p.is_null() {
         return None;
     }
@@ -245,12 +255,26 @@ pub fn as_token(
     Ok(op())
 }
 
-/// Lecteur de Windows, sans barre oblique (« C: » le plus souvent).
+/// Lecteur de Windows, sans barre oblique (« C: » le plus souvent), tiré du dossier de Windows.
 pub fn system_drive() -> String {
-    std::env::var("SystemDrive")
-        .ok()
-        .filter(|d| d.len() == 2)
-        .unwrap_or_else(|| "C:".into())
+    let w = windows_dir().to_string_lossy().into_owned();
+    match w.as_bytes() {
+        [l, b':', ..] if l.is_ascii_alphabetic() => w[..2].to_string(),
+        _ => "C:".into(),
+    }
+}
+
+/// Dossier de Windows (C:\Windows) par GetSystemWindowsDirectoryW, comme `system_tool` :
+/// jamais %SystemRoot% ni %windir%, modifiables par l'utilisateur.
+pub fn windows_dir() -> PathBuf {
+    let mut buf = vec![0u16; 32768];
+    let n = unsafe {
+        windows_sys::Win32::System::SystemInformation::GetSystemWindowsDirectoryW(buf.as_mut_ptr(), buf.len() as u32)
+    } as usize;
+    if n == 0 || n >= buf.len() {
+        return PathBuf::from(r"\\?\invalid-windows-directory");
+    }
+    PathBuf::from(String::from_utf16_lossy(&buf[..n]))
 }
 
 /// Chemin complet d'un outil de System32 : jamais résolu par le PATH ni par le
@@ -352,10 +376,7 @@ pub fn empty_recycle_bin() -> bool {
 
 /// Affiche un fichier ou un dossier dans l'explorateur.
 pub fn reveal(path: &Path) {
-    let explorer = std::env::var_os("SystemRoot")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("C:\\Windows"))
-        .join("explorer.exe");
+    let explorer = windows_dir().join("explorer.exe");
     let mut command = std::process::Command::new(explorer);
     if path.is_dir() {
         command.arg(path);
@@ -450,10 +471,7 @@ pub fn open_url(url: &str) -> bool {
 }
 
 pub fn open_as_user(target: &str) {
-    let explorer = std::env::var_os("SystemRoot")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(r"C:\Windows"))
-        .join("explorer.exe");
+    let explorer = windows_dir().join("explorer.exe");
     let _ = std::process::Command::new(explorer)
         .raw_arg(format!("\"{target}\""))
         .spawn();

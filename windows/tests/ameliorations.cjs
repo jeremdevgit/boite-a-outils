@@ -171,4 +171,28 @@ console.log('ameliorations.cjs : OK');
   for (const [f, frag] of Object.entries(must)) assert.ok(src(f).includes(frag), f);
   assert.ok(/fn plan_config_path\(\) -> Result<PathBuf, String> \{\s*win::operation_data_dir\(\)/.test(src('main.rs')));
   assert.ok(/fn auto_log_path\(\) -> Result<PathBuf, String> \{\s*win::operation_data_dir\(\)/.test(src('main.rs')));
+  // Aucun chemin exécuté, chargé, écrit ou vérifié ne vient d'une variable d'environnement (SystemRoot,
+  // windir, ProgramFiles, TEMP, LOCALAPPDATA, PATH… : modifiables par l'utilisateur, HKCU\Environment,
+  // et héritées par le processus élevé). Dossiers lus par l'API : win::windows_dir, system_tool, known_folder.
+  const ENV_OK = [
+    ['runtime.rs', 'BAO_FAKE_NO_WV2'], ['win.rs', 'BAO_TEST'], ['main.rs', 'BAO_TEST'], ['main.rs', 'BAO_SHOW_AT'], ['disktree.rs', 'BAO_MFT_DIR'], // crochets de test
+    ['user_context.rs', 'std::env::vars_os().collect()'], // environnement transmis à un enfant lancé sous jeton utilisateur
+    ['backup.rs', 'std::env::var("COMPUTERNAME")'],          // nom affiché, nettoyé par component()
+    ['main.rs', '"computer": std::env::var("COMPUTERNAME")'], ['main.rs', '"user": std::env::var("USERNAME")'], // affichage
+    ['benchmark_file.rs', 'bao-bench-test-'], ['search.rs', 'bao-search-test-'], ['search.rs', 'bao-search-rank-'], // tests unitaires
+  ];
+  const envUse = /std::env::(var|var_os|vars_os|temp_dir)\b|GetEnvironmentVariable|ExpandEnvironmentStrings|GetTempPath/;
+  for (const f of fs.readdirSync(srcDir).filter(n => n.endsWith('.rs'))) {
+    src(f).split('\n').forEach((l, i) => {
+      if (l.trim().startsWith('//') || !envUse.test(l)) return;
+      assert.ok(ENV_OK.some(([file, frag]) => file === f && l.includes(frag)), `${f}:${i + 1} chemin tiré de l'environnement : ${l.trim()}`);
+    });
+  }
+  for (const f of ['open_as_user', 'reveal']) {
+    const body = src('win.rs').split(`pub fn ${f}(`)[1].split(/\r?\n\}\r?\n/)[0];
+    assert.ok(body.includes('windows_dir().join("explorer.exe")'), `${f} : explorer.exe dans le dossier de Windows`);
+  }
+  assert.ok(/GetSystemWindowsDirectoryW/.test(src('win.rs').split('pub fn windows_dir()')[1].split(/\r?\n\}\r?\n/)[0]));
+  // aucun « %VAR% » développé par l'environnement dans le nettoyage : liste fermée de dossiers connus
+  assert.ok(/let val = known_var\(&after\[\.\.j\]\)\?;/.test(src('clean.rs')));
 }

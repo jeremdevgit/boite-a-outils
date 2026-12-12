@@ -600,7 +600,7 @@ fn run(cmd: &str, a: &Value, cancel: &AtomicBool, progress: &(dyn Fn(Value) + Sy
                 "uptime": win::uptime_secs(),
                 "computer": std::env::var("COMPUTERNAME").unwrap_or_default(),
                 "user": std::env::var("USERNAME").unwrap_or_default(),
-                "home": std::env::var("USERPROFILE").unwrap_or_default(),
+                "home": win::known_folder(&windows_sys::Win32::UI::Shell::FOLDERID_Profile).map(|p| p.to_string_lossy().into_owned()).unwrap_or_default(),
                 "userFolders": user_folders().iter().map(|p| p.to_string_lossy().to_string()).collect::<Vec<_>>(),
                 "dataDir": win::data_dir().to_string_lossy(),
             }))
@@ -946,12 +946,14 @@ fn is_protected_path(p: &std::path::Path) -> bool {
     if s.len() <= 3 {
         return true; // racine d'un lecteur
     }
-    let env = |k: &str| std::env::var(k).unwrap_or_default().to_lowercase();
-    let exact = [env("SystemRoot"), env("ProgramFiles"), env("ProgramFiles(x86)"), env("ProgramData"), env("USERPROFILE"), env("APPDATA"), env("LOCALAPPDATA"), format!("{}\\users", env("SystemDrive"))];
+    // dossiers lus par l'API : %SystemRoot%, %ProgramFiles%… sont modifiables par l'utilisateur
+    use windows_sys::Win32::UI::Shell::*;
+    let low = |p: Option<PathBuf>| p.map(|p| p.to_string_lossy().to_lowercase().trim_end_matches('\\').to_string()).unwrap_or_default();
+    let win = low(Some(win::windows_dir()));
+    let exact = [win.clone(), low(win::known_folder(&FOLDERID_ProgramFiles)), low(win::known_folder(&FOLDERID_ProgramFilesX86)), low(win::known_folder(&FOLDERID_ProgramData)), low(win::known_folder(&FOLDERID_Profile)), low(win::known_folder(&FOLDERID_RoamingAppData)), low(win::known_folder(&FOLDERID_LocalAppData)), low(win::known_folder(&FOLDERID_UserProfiles)), format!("{}\\users", win::system_drive().to_lowercase())];
     if exact.iter().any(|e| !e.is_empty() && *e == s) {
         return true;
     }
-    let win = env("SystemRoot");
     !win.is_empty() && (s.starts_with(&format!("{win}\\system32")) || s.starts_with(&format!("{win}\\winsxs")) || s.starts_with(&format!("{win}\\syswow64")))
 }
 

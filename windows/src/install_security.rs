@@ -377,10 +377,7 @@ mod platform {
             std::fs::write(&file, b"demo").unwrap();
             seal_file(&file).unwrap();
             assert!(trusted(&file));
-            let command = std::env::var_os("SystemRoot")
-                .map(PathBuf::from)
-                .unwrap()
-                .join("System32/icacls.exe");
+            let command = crate::win::system_tool("icacls.exe");
             assert!(std::process::Command::new(command)
                 .arg(&p)
                 .args(["/grant", "*S-1-1-0:(OI)(CI)M", "/Q"])
@@ -397,10 +394,7 @@ mod platform {
             prepare(&p).unwrap();
             let child = p.join("concurrent-winner");
             std::fs::create_dir(&child).unwrap();
-            let command = std::env::var_os("SystemRoot")
-                .map(PathBuf::from)
-                .unwrap()
-                .join("System32/icacls.exe");
+            let command = crate::win::system_tool("icacls.exe");
             assert!(std::process::Command::new(command)
                 .arg(&child)
                 // Full control guarantees the fixture has dangerous WRITE_DAC
@@ -436,15 +430,9 @@ mod platform {
         fn junction_ancestor_rejected() {
             let p = root();
             prepare(&p).unwrap();
-            let target = std::env::var_os("SystemRoot")
-                .map(PathBuf::from)
-                .unwrap()
-                .join("System32");
+            let target = crate::win::windows_dir().join("System32");
             let junction = p.join("link");
-            let command = std::env::var_os("SystemRoot")
-                .map(PathBuf::from)
-                .unwrap()
-                .join("System32/WindowsPowerShell/v1.0/powershell.exe");
+            let command = crate::win::system_tool(r"WindowsPowerShell\v1.0\powershell.exe");
             // Paths are fresh test fixtures, not external input. Use PowerShell's
             // native junction creation rather than cmd.exe's special quoting.
             let script = format!("$ErrorActionPreference='Stop'; New-Item -ItemType Junction -Path '{}' -Target '{}' | Out-Null", junction.display(), target.display());

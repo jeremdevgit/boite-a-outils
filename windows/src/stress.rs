@@ -255,8 +255,10 @@ pub fn disk_bench(drive: &str, size_mb: u64, cancel: &AtomicBool, progress: &dyn
     use std::os::windows::io::AsRawHandle;
     use std::io::{Read, Write};
     let letter = drive.chars().next().filter(|c| c.is_ascii_alphabetic()).ok_or("lecteur invalide")?.to_ascii_uppercase();
-    let sys = std::env::var("SystemDrive").unwrap_or_else(|_| "C:".into());
-    let dir = if sys.starts_with(letter) { std::env::temp_dir() } else { std::path::PathBuf::from(format!("{letter}:\\")) };
+    // lecteur système : jamais %TEMP% (modifiable par l'utilisateur, le test peut tourner en administrateur) ;
+    // dossier de données des opérations (magasin privé vérifié si le processus est élevé)
+    let sys = crate::win::system_drive();
+    let dir = if sys.starts_with(letter) { crate::win::operation_data_dir()? } else { std::path::PathBuf::from(format!("{letter}:\\")) };
     let size = size_mb.clamp(64, 8192) << 20;
     const NO_BUFFERING: u32 = 0x2000_0000;
     const WRITE_THROUGH: u32 = 0x8000_0000;
