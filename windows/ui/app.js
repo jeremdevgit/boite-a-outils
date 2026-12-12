@@ -269,7 +269,7 @@ function showDash(v, recos, at) {
   const L = { good: ['ok', 'En bonne santé'], fair: ['warn', 'À surveiller'], bad: ['bad', 'À corriger'] }[hs.level];
   $('#health', v).innerHTML = `<h3>Santé du PC</h3><div class="row"><b style="font-size:34px;font-weight:650">${hs.score}</b><span class="muted">/ 100</span><span class="badge ${L[0]}">${esc(trad(L[1]))}</span></div>
     <div class="bar${hs.level === 'bad' ? ' hot' : ''}"><i style="width:${hs.score}%"></i></div>
-    <div class="muted small" style="margin-top:8px">${esc(trad('Analyse du {0}', { 0: fmtDateTime(at) }))} · <a href="#" data-refresh-dash>${esc(trad('Actualiser'))}</a></div>`;
+    <div class="muted small" style="margin-top:8px">${esc(trad('Analyse du {0}', { 0: fmtDateTime(new Date(at)) }))} · <a href="#" data-refresh-dash>${esc(trad('Actualiser'))}</a></div>`;
   // `recos` peut venir du cache localStorage (dossier de données modifiable par l'utilisateur) :
   // niveau pris dans une liste fermée, tout le reste échappé
   const LEVELS = ['bad', 'warn', 'info', 'ok'];
