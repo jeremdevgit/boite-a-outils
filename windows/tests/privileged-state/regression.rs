@@ -479,3 +479,66 @@ fn elevated_children_never_inherit_the_user_environment() {
     assert!(ps.contains("windows") && ps.lines().filter(|l| l.trim() == win_dir).count() == 2, "{ps}");
     std::env::remove_var("BAO_POISON_ENV");
 }
+
+fn encoded_command(script: &str) -> String {
+    const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let bytes: Vec<u8> = script.encode_utf16().flat_map(|u| u.to_le_bytes()).collect();
+    let mut s = String::new();
+    for c in bytes.chunks(3) {
+        let n = (c[0] as u32) << 16 | (*c.get(1).unwrap_or(&0) as u32) << 8 | *c.get(2).unwrap_or(&0) as u32;
+        for i in 0..4 {
+            s.push(if i <= c.len() { T[(n >> (18 - 6 * i) & 63) as usize] as char } else { '=' });
+        }
+    }
+    s
+}
+
+#[test]
+fn user_children_get_the_user_environment_not_the_elevated_one() {
+    // pire cas : l'application élevée a TEMP/TMP dans le magasin privé (relancée par win::command) ;
+    // ses enfants sous jeton utilisateur doivent recevoir le TEMP de l'utilisateur et pouvoir y écrire
+    assert!(win::is_elevated());
+    let private = win::operation_data_dir().unwrap();
+    let private_temp = private.join("Temp");
+    std::fs::create_dir_all(&private_temp).unwrap();
+    let saved: Vec<_> = ["TEMP", "TMP"].iter().map(|k| (*k, std::env::var_os(k))).collect();
+    std::env::set_var("TEMP", &private_temp);
+    std::env::set_var("TMP", &private_temp);
+
+    let env = user_context::standard_user_environment();
+    let user_temp = env
+        .iter()
+        .find(|(k, _)| k.to_string_lossy().eq_ignore_ascii_case("TEMP"))
+        .map(|(_, v)| PathBuf::from(v))
+        .expect("TEMP de l'utilisateur");
+    assert!(!user_temp.starts_with(&private), "{}", user_temp.display());
+
+    // script sous jeton utilisateur (ps::run des opérations utilisateur) : écrit dans $env:TEMP
+    let ps = win::system_tool(r"WindowsPowerShell\v1.0\powershell.exe");
+    let name = format!("{}-output.txt", unique());
+    let script = format!("$ErrorActionPreference='Stop'; Set-Content -LiteralPath (Join-Path $env:TEMP '{name}') ok; [Console]::Out.Write($env:TEMP)");
+    let out = user_context::output(&ps, &["-NoProfile", "-NonInteractive", "-EncodedCommand", &encoded_command(&script)], &[], Duration::from_secs(120)).unwrap();
+    let reported = PathBuf::from(String::from_utf8_lossy(&out.stdout).trim());
+    assert!(!reported.starts_with(&private), "{} / {}", reported.display(), String::from_utf8_lossy(&out.stderr));
+    assert!(reported.join(&name).exists(), "{} / {}", reported.display(), String::from_utf8_lossy(&out.stderr));
+    let _ = std::fs::remove_file(reported.join(&name));
+
+    // runas /trustlevel (agent --barre et autres lancements sans droits) : même environnement
+    let name = format!("{}-runas.txt", unique());
+    let script = format!("$ErrorActionPreference='Stop'; Set-Content -LiteralPath (Join-Path $env:TEMP '{name}') ok");
+    win::open_as_user_args(&ps.to_string_lossy(), &format!("-NoProfile -NonInteractive -EncodedCommand {}", encoded_command(&script)));
+    let expected = user_temp.join(&name);
+    let start = std::time::Instant::now();
+    while !expected.exists() && start.elapsed() < Duration::from_secs(60) {
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    assert!(expected.exists(), "runas : {} absent (magasin privé : {})", expected.display(), private_temp.join(&name).exists());
+    let _ = std::fs::remove_file(&expected);
+
+    for (k, v) in saved {
+        match v {
+            Some(v) => std::env::set_var(k, v),
+            None => std::env::remove_var(k),
+        }
+    }
+}

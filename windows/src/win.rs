@@ -212,8 +212,11 @@ pub fn shell_local_appdata(token: windows_sys::Win32::Foundation::HANDLE) -> Opt
 }
 
 /// Dossier connu de Windows pour le processus courant, lu par l'API et jamais par une variable
-/// d'environnement (SystemRoot, ProgramFiles, LOCALAPPDATA… sont modifiables par l'utilisateur,
-/// HKCU\Environment ou environnement hérité avant une élévation).
+/// d'environnement (HKCU\Environment, environnement hérité avant une élévation).
+/// Attention : seuls Windows, System32, Program Files et ProgramData sont fiables. Les dossiers
+/// du compte (LocalAppData, RoamingAppData, Profile…) suivent HKCU\…\User Shell Folders,
+/// que l'utilisateur peut modifier : ils restent des dossiers de l'utilisateur (jamais un endroit
+/// où le processus élevé écrit ou exécute en confiance).
 pub fn known_folder(id: &windows_sys::core::GUID) -> Option<PathBuf> {
     known_folder_for(id, std::ptr::null_mut())
 }
@@ -290,7 +293,14 @@ pub fn command(exe: impl AsRef<std::ffi::OsStr>) -> std::process::Command {
     c
 }
 
-/// Environnement minimal des enfants du processus élevé (calculé une fois).
+/// Dossier temporaire de l'utilisateur (LocalAppData\Temp, dossier du compte : modifiable par lui).
+pub fn user_temp() -> Option<PathBuf> {
+    known_folder(&FOLDERID_LocalAppData).map(|d| d.join("Temp"))
+}
+
+/// Environnement minimal des enfants du processus élevé (calculé une fois). Windows, System32,
+/// Program Files et ProgramData sont fiables ; APPDATA, LOCALAPPDATA et USERPROFILE suivent
+/// User Shell Folders (modifiables par l'utilisateur) et ne servent qu'aux outils qui en ont besoin.
 pub fn elevated_env() -> &'static [(String, std::ffi::OsString)] {
     static ENV: std::sync::OnceLock<Vec<(String, std::ffi::OsString)>> = std::sync::OnceLock::new();
     ENV.get_or_init(|| {
@@ -594,7 +604,10 @@ pub fn open_as_user_args(exe: &str, args: &str) {
         let _ = command(exe).raw_arg(args).spawn();
         return;
     }
+    // l'enfant non élevé reçoit l'environnement de l'utilisateur, pas celui du processus élevé
     let _ = command(system_tool("runas.exe"))
+        .env_clear()
+        .envs(crate::user_context::standard_user_environment())
         .raw_arg(format!(
             "/trustlevel:0x20000 \"\\\"{exe}\\\" {}\"",
             args.replace('"', "\\\"")

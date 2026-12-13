@@ -12,7 +12,9 @@ function Procs($p) {
 }
 
 switch ($A.action) {
-  'launch' { $p = Pkg $A.full; Start-Process "shell:AppsFolder\$($p.PackageFamilyName)!$($A.app)"; Out-Json @{ ok = $true }; return }
+  # jamais Start-Process sur une URI dans un script élevé (association HKCU modifiable) :
+  # l'adresse revient à la Boîte à outils, qui la valide et la fait ouvrir par l'Explorateur
+  'launch' { $p = Pkg $A.full; Out-Json @{ ok = $true; __open = @("shell:AppsFolder\$($p.PackageFamilyName)!$($A.app)") }; return }
   'stop' { $p = Pkg $A.full; $n = 0; foreach ($x in Procs $p) { try { Stop-Process -Id $x.Id -Force -ErrorAction Stop; $n++ } catch {} }; Out-Json @{ ok = $true; stopped = $n }; return }
   'reset' {
     $p = Pkg $A.full
@@ -52,8 +54,7 @@ switch ($A.action) {
       $missing += $i
     }
     if ($missing.Count) {
-      foreach ($i in $missing) { Start-Process "ms-windows-store://pdp/?PFN=$($i.family)" }
-      throw "Réinstallation à faire depuis le Microsoft Store (page ouverte) : $(($missing | ForEach-Object { $_.name }) -join ', ')"
+      Out-Json @{ __open = @($missing | ForEach-Object { "ms-windows-store://pdp/?PFN=$($_.family)" }); __fail = "Réinstallation à faire depuis le Microsoft Store (page ouverte) : $(($missing | ForEach-Object { $_.name }) -join ', ')" }; return
     }
     Out-Json @{ ok = $true }; return
   }

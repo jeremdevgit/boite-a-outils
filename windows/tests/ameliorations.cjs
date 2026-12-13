@@ -176,7 +176,6 @@ console.log('ameliorations.cjs : OK');
   // et héritées par le processus élevé). Dossiers lus par l'API : win::windows_dir, system_tool, known_folder.
   const ENV_OK = [
     ['runtime.rs', 'BAO_FAKE_NO_WV2'], ['win.rs', 'BAO_TEST'], ['main.rs', 'BAO_TEST'], ['main.rs', 'BAO_SHOW_AT'], ['disktree.rs', 'BAO_MFT_DIR'], // crochets de test
-    ['user_context.rs', 'std::env::vars_os().collect()'], // environnement transmis à un enfant lancé sous jeton utilisateur
     ['backup.rs', 'std::env::var("COMPUTERNAME")'],
     ['win.rs', 'std::env::var_os(k).filter'],               // noms USERNAME/USERDOMAIN/COMPUTERNAME transmis aux enfants, sans séparateur de chemin          // nom affiché, nettoyé par component()
     ['main.rs', '"computer": std::env::var("COMPUTERNAME")'], ['main.rs', '"user": std::env::var("USERNAME")'], // affichage
@@ -219,6 +218,31 @@ console.log('ameliorations.cjs : OK');
     const t = fs.readFileSync(path.join(psDir, f), 'utf8');
     assert.ok(!/\$env:(SystemRoot|windir|SystemDrive)\b|\$\{env:(SystemRoot|windir|SystemDrive)\}/i.test(t), `${f} : $env:SystemRoot/windir/SystemDrive`);
   }
+  // Enfants sous jeton utilisateur : environnement de l'utilisateur (CreateEnvironmentBlock), jamais
+  // celui du processus élevé (TEMP du magasin privé) ; relance de l'application avec le TEMP utilisateur
+  assert.ok(/let mut environment = user_environment\(token\.as_raw_handle\(\)\);/.test(src('user_context.rs')));
+  assert.ok(/CreateEnvironmentBlock\(&mut block, token, 0\)/.test(src('user_context.rs')) && /DestroyEnvironmentBlock\(block\)/.test(src('user_context.rs')));
+  const asUser = src('win.rs').split('pub fn open_as_user_args(')[1].split(/\r?\n\}\r?\n/)[0];
+  assert.ok(/\.env_clear\(\)\s*\.envs\(crate::user_context::standard_user_environment\(\)\)/.test(asUser), 'runas /trustlevel : environnement utilisateur');
+  assert.equal((src('setup.rs').match(/app_command\(&dir\)\.spawn\(\)/g) || []).length, 2, 'setup.rs : relance par app_command');
+  assert.ok(/c\.env\("TEMP", &t\)\.env\("TMP", &t\)/.test(src('setup.rs').split('fn app_command')[1]));
+  // Scripts : jamais d'ouverture d'URI ou de document par le shell (Start-Process, Invoke-Item, ii,
+  // start, Process.Start) : ShellExecute élevé d'une association HKCU modifiable. Exécutables à
+  // chemin complet seulement (liste blanche).
+  const START_OK = [
+    ['programs.ps1', 'Start-Process -FilePath "$WinDir\\System32\\cmd.exe"'],
+    ['repair.ps1', 'Start-Process "$WinDir\\System32\\wsreset.exe"'],
+    ['webview2.ps1', 'Start-Process -FilePath $f -ArgumentList'],
+  ];
+  for (const f of fs.readdirSync(psDir).filter(n => n.endsWith('.ps1'))) {
+    fs.readFileSync(path.join(psDir, f), 'utf8').split('\n').forEach((l, i) => {
+      const code = l.replace(/#.*$/, '');
+      if (/Start-Process/i.test(code)) assert.ok(START_OK.some(([file, frag]) => file === f && code.includes(frag)), `${f}:${i + 1} Start-Process hors liste blanche`);
+      const bare = code.replace(/'[^']*'/g, "''");
+      assert.ok(!/Invoke-Item|(?<![\w.$-])(ii|start)\s+(?![=\s])/i.test(bare) && !/Diagnostics\.Process\]::Start|ShellExecute/i.test(code), `${f}:${i + 1} ouverture par le shell`);
+    });
+  }
+  assert.ok(/fn store_uri_ok/.test(src('ps.rs')) && /o\.remove\("__open"\)/.test(src('ps.rs')));
   // aucun « %VAR% » développé par l'environnement dans le nettoyage : liste fermée de dossiers connus
   assert.ok(/let val = known_var\(&after\[\.\.j\]\)\?;/.test(src('clean.rs')));
 }
