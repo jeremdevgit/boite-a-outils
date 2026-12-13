@@ -96,6 +96,12 @@
     for (let i = end; i < n; i++) after += h(i);
     return { start: from, end, before, after, total: before + after };
   }
-  const api = { parseWlan, signalLevel, mbps, batteryReport, safeDrive, healthScore, cacheGet, cachePut, dashCache, windowRange };
+  // --- confirmation native en mode administrateur : un refus n'est pas une panne ---
+  const CANCELLED = "annulé par l'utilisateur"; // message de l'hôte (guard.rs)
+  const CANCELLED_TEXT = 'Action annulée : confirmation refusée.';
+  const isCancelled = (e) => String(e && e.message !== undefined ? e.message : e == null ? '' : e).trim() === CANCELLED;
+  // « Échec : annulé par l'utilisateur » devient un simple « Action annulée »
+  const toastText = (m) => (String(m == null ? '' : m).includes(CANCELLED) || String(m).includes(CANCELLED_TEXT) ? CANCELLED_TEXT : m);
+  const api = { CANCELLED, CANCELLED_TEXT, isCancelled, toastText, parseWlan, signalLevel, mbps, batteryReport, safeDrive, healthScore, cacheGet, cachePut, dashCache, windowRange };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Amelio = api;
 })(typeof window !== 'undefined' ? window : globalThis);

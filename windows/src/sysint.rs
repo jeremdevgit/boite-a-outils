@@ -10,89 +10,9 @@ use std::path::PathBuf;
 use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-/// Seuls ces fichiers de live.sysinternals.com peuvent être téléchargés et lancés.
-const FILES: &[&str] = &[
-    "accesschk64.exe",
-    "AccessEnum.exe",
-    "ADExplorer64.exe",
-    "ADInsight64.exe",
-    "adrestore64.exe",
-    "Autologon64.exe",
-    "Autoruns64.exe",
-    "autorunsc64.exe",
-    "Bginfo64.exe",
-    "Cacheset64.exe",
-    "Clockres64.exe",
-    "Contig64.exe",
-    "Coreinfo64.exe",
-    "CPUSTRES64.EXE",
-    "ctrl2cap.exe",
-    "dbgview64.exe",
-    "Desktops64.exe",
-    "disk2vhd64.exe",
-    "diskext64.exe",
-    "Diskmon64.exe",
-    "DiskView64.exe",
-    "du64.exe",
-    "efsdump.exe",
-    "FindLinks64.exe",
-    "handle64.exe",
-    "hex2dec64.exe",
-    "junction64.exe",
-    "ldmdump.exe",
-    "Listdlls64.exe",
-    "livekd64.exe",
-    "LoadOrd64.exe",
-    "LoadOrdC64.exe",
-    "logonsessions64.exe",
-    "movefile64.exe",
-    "notmyfault64.exe",
-    "notmyfaultc64.exe",
-    "ntfsinfo64.exe",
-    "pendmoves64.exe",
-    "pipelist64.exe",
-    "portmon.exe",
-    "procdump64.exe",
-    "procexp64.exe",
-    "Procmon64.exe",
-    "PsExec64.exe",
-    "psfile64.exe",
-    "PsGetsid64.exe",
-    "PsInfo64.exe",
-    "pskill64.exe",
-    "pslist64.exe",
-    "PsLoggedon64.exe",
-    "psloglist64.exe",
-    "pspasswd64.exe",
-    "psping64.exe",
-    "PsService64.exe",
-    "psshutdown64.exe",
-    "pssuspend64.exe",
-    "RAMMap64.exe",
-    "RDCMan.exe",
-    "RegDelNull64.exe",
-    "regjump.exe",
-    "ru64.exe",
-    "sdelete64.exe",
-    "ShareEnum64.exe",
-    "ShellRunas.exe",
-    "sigcheck64.exe",
-    "streams64.exe",
-    "strings64.exe",
-    "sync64.exe",
-    "Sysmon64.exe",
-    "tcpvcon64.exe",
-    "tcpview64.exe",
-    "Testlimit64.exe",
-    "vmmap64.exe",
-    "Volumeid64.exe",
-    "whois64.exe",
-    "Winobj64.exe",
-    "ZoomIt64.exe",
-];
-
+/// Seuls les fichiers de la table (sysint_table.rs) peuvent être téléchargés et lancés.
 pub fn allowed(f: &str) -> bool {
-    FILES.contains(&f)
+    crate::sysint_table::allowed(f)
 }
 
 fn dir() -> Result<PathBuf, String> {
@@ -119,11 +39,12 @@ pub fn state() -> Value {
     Value::Object(m)
 }
 
-/// Lance un outil déjà vérifié. Graphique : détaché. Ligne de commande :
-/// sortie renvoyée (2 Mo au plus), arrêt possible avec `cancel`.
+/// Lance un outil déjà vérifié. Graphique : détaché, sans argument. Ligne de commande : seulement avec
+/// l'un des préréglages de la table (jamais un argument venu de la page) ; sortie renvoyée (2 Mo au
+/// plus), arrêt possible avec `cancel`.
 pub fn run(
     file: &str,
-    args: &str,
+    preset: Option<&str>,
     gui: bool,
     eula: bool,
     cancel: &AtomicBool,
@@ -132,6 +53,14 @@ pub fn run(
     if !allowed(file) {
         return Err("outil refusé".into());
     }
+    if crate::sysint_table::is_gui(file) != Some(gui) {
+        return Err("mode de lancement refusé pour cet outil".into());
+    }
+    let args = match (gui, preset) {
+        (true, None) => "",
+        (false, Some(id)) => crate::sysint_table::preset(file, id).ok_or("préréglage inconnu")?,
+        _ => return Err("préréglage refusé".into()),
+    };
     let directory = dir()?;
     let path = directory.join(file);
     if crate::win::is_elevated() && !crate::install_security::trusted(&path) {

@@ -23,6 +23,11 @@ pub fn depuis_windows() {
     definir(code);
 }
 
+/// Rang de la langue courante (0 = français … 7 = japonais).
+pub fn index() -> usize {
+    LANGUE.load(Ordering::Relaxed)
+}
+
 /// Change la langue ; renvoie vrai si elle a changé.
 pub fn definir(code: &str) -> bool {
     match CODES.iter().position(|c| *c == code) {

@@ -255,3 +255,93 @@ console.log('ameliorations.cjs : OK');
   // aucun « %VAR% » développé par l'environnement dans le nettoyage : liste fermée de dossiers connus
   assert.ok(/let val = known_var\(&after\[\.\.j\]\)\?;/.test(src('clean.rs')));
 }
+
+// ── Confirmations en mode administrateur (2.6) ─────────────────────────────
+{
+  const fs = require('node:fs'), vm = require('node:vm');
+  const root = path.join(__dirname, '..');
+  const read = (...p) => fs.readFileSync(path.join(root, ...p), 'utf8');
+  const main = read('src', 'main.rs'), guard = read('src', 'guard.rs'), confirm = read('src', 'confirm.rs');
+
+  // (g) message « annulé » : pas une panne
+  assert.equal(A.isCancelled(new Error("annulé par l'utilisateur")), true);
+  assert.equal(A.isCancelled("annulé par l'utilisateur"), true);
+  assert.equal(A.isCancelled(new Error('autre')), false);
+  assert.equal(A.isCancelled(null), false);
+  assert.equal(A.toastText("Échec : annulé par l'utilisateur"), A.CANCELLED_TEXT);
+  assert.equal(A.toastText(A.CANCELLED_TEXT), A.CANCELLED_TEXT);
+  assert.equal(A.toastText('Échec : disque plein'), 'Échec : disque plein');
+  assert.equal(A.CANCELLED, guard.match(/CANCELLED: &str = "([^"]+)"/)[1]);
+  const app = read('ui', 'app.js');
+  assert.ok(/e\.cancelled = Amelio\.isCancelled/.test(app) && /Amelio\.toastText\(msg\)/.test(app), 'interface : annulation traitée proprement');
+  for (const l of ['en', 'es', 'de', 'it', 'pt', 'zh', 'ja']) assert.ok(read('ui', 'textes', l + '.js').includes('"Action annulée : confirmation refusée."'), 'traduction ' + l);
+
+  // (f) table exhaustive : chaque bras de run_checked est classé, et inversement
+  const body = main.slice(main.indexOf('fn run_checked'), main.indexOf('use host::is_protected_path'));
+  const arms = new Set();
+  for (const m of body.matchAll(/^        ((?:"[A-Za-z0-9_.]+"(?: \| )?)+) =>/gm)) for (const n of m[1].matchAll(/"([^"]+)"/g)) arms.add(n[1]);
+  const table = new Map([...guard.slice(guard.indexOf('pub const COMMANDS'), guard.indexOf('/// Scripts `ps`')).matchAll(/\("([A-Za-z0-9_.]+)", (f\(R\)|f\(S\)|Rule::ByArgs)\)/g)].map(m => [m[1], m[2]]));
+  assert.ok(arms.size > 60 && table.size > 60, `bras ${arms.size}, table ${table.size}`);
+  for (const a of arms) assert.ok(table.has(a), `commande non classée : ${a}`);
+  for (const t of table.keys()) assert.ok(arms.has(t), `classement sans commande : ${t}`);
+  assert.ok(/_ => Err\(format!\("commande inconnue/.test(body), 'repli : commande inconnue refusée');
+  assert.ok(/guard::check\(cmd, a\)\?/.test(confirm) && /confirm::guarded\(cmd, a,/.test(main), 'toute commande passe par la garde');
+  // outils et consoles
+  const toolNames = [...main.slice(main.indexOf('fn tool_line'), main.indexOf('fn run(')).matchAll(/^        "([a-z_]+)" =>/gm)].map(m => m[1]).sort();
+  const guardTools = [...guard.matchAll(/\("([a-z_]+)", [RS], K::/g)].map(m => m[1]).sort();
+  assert.deepEqual(guardTools, toolNames, 'outils de réparation classés');
+  // scripts ps : chaque script intégré est classé ou réservé à l'hôte
+  const scripts = [...read('src', 'ps.rs').matchAll(/^        "([a-z_0-9]+)" => include_str/gm)].map(m => m[1]);
+  const classed = new Set([...guard.matchAll(/^    (?:\("([a-z_0-9]+)", ")/gm)].map(m => m[1]));
+  for (const m of guard.matchAll(/\("([a-z_0-9]+)", "[A-Za-z]*", [RS]\)/g)) classed.add(m[1]);
+  const internal = new Set([...guard.match(/PS_INTERNAL: &\[&str\] = &\[([^\]]*)\]/)[1].matchAll(/"([^"]+)"/g)].map(m => m[1]));
+  for (const s of scripts) assert.ok(classed.has(s) || internal.has(s), `script ps non classé : ${s}`);
+
+  // sysint : table Rust = SYSINT (kb.js), PsExec absent, préréglages cohérents
+  const ctx = {}; vm.createContext(ctx);
+  vm.runInContext(read('ui', 'kb.js') + ';this.S = SYSINT; this.T = TWEAKS;', ctx);
+  const kb = ctx.S.flatMap(c => c.items);
+  const st = read('src', 'sysint_table.rs');
+  const rsFiles = [...st.slice(st.indexOf('pub const FILES'), st.indexOf('pub const PRESETS')).matchAll(/\("([^"]+)", (true|false)\)/g)].map(m => [m[1], m[2] === 'true']);
+  { const a = rsFiles.map(x => x[0]), b = kb.map(t => t.f); assert.equal(JSON.stringify([...a].sort()), JSON.stringify([...b].sort()), 'fichiers Sysinternals'); }
+  for (const t of kb) assert.equal(rsFiles.find(x => x[0] === t.f)[1], !!t.gui, 'gui ' + t.f);
+  assert.ok(!/psexec/i.test(st.replace(/PsExec est volontairement absent[^\n]*/, '')), 'PsExec absent de la table');
+  assert.ok(!kb.some(t => /psexec/i.test(t.f)), 'PsExec absent de l\'interface');
+  const presets = [...st.slice(st.indexOf('pub const PRESETS')).matchAll(/\("([^"]+)", "([^"]+)", "((?:[^"\\]|\\.)*)"\),/g)].map(m => [m[1], m[2]]);
+  for (const t of kb) {
+    const mine = presets.filter(p => p[0] === t.f).map(p => p[1]).sort();
+    assert.equal(JSON.stringify([...(t.presets || [])].map(p => p[0]).sort()), JSON.stringify(mine), 'préréglages ' + t.f);
+    assert.ok(!('args' in t), 'plus d\'arguments libres : ' + t.id);
+  }
+  assert.ok(!/data-args|Arguments \(facultatif\)/.test(app) && !/args, eula/.test(app), 'champ d\'arguments libre retiré');
+
+  // registre : table Rust = TWEAKS + pause de Windows Update
+  const rt = read('src', 'reg_table.rs');
+  const rsReg = new Set([...rt.slice(rt.indexOf('pub const ENTRIES'), rt.indexOf('pub fn find')).matchAll(/^    \((.*)\),$/gm)].map(m => { const a = JSON.parse('[' + m[1].replace(/&\[/, '[') + ']'); return a[0] + '|' + a[1]; }));
+  const kbReg = new Set(ctx.T.flatMap(t => (t.reg || []).map(r => r.path + '|' + r.name)));
+  for (const k of kbReg) assert.ok(rsReg.has(k), 'registre absent de la table : ' + k);
+  const extra = [...rsReg].filter(k => !kbReg.has(k));
+  assert.ok(extra.every(k => k.startsWith('HKLM:\\SOFTWARE\\Microsoft\\WindowsUpdate\\UX\\Settings|Pause')), 'entrées en trop : ' + extra);
+
+  // DNS : liste fermée = DNS de l'interface
+  const dns = [...app.slice(app.indexOf('const DNS = ['), app.indexOf('async function loadDns')).matchAll(/\['(\d+\.\d+\.\d+\.\d+)', '(\d+\.\d+\.\d+\.\d+)'\]/g)].flatMap(m => [m[1], m[2]]);
+  const rsDns = [...guard.match(/DNS_SERVERS: &\[&str\] = &\[([^\]]*)\]/)[1].matchAll(/"([^"]+)"/g)].map(m => m[1]);
+  assert.deepEqual([...new Set(dns)].sort(), rsDns.slice().sort(), 'serveurs DNS');
+  // consoles ouvertes
+  const rsOpen = [...guard.match(/OPEN_TOOLS: &\[&str\] = &\[([^\]]*)\]/)[1].matchAll(/"([^"]+)"/g)].map(m => m[1]);
+  for (const m of app.matchAll(/data-open-target="([^"]+)"/g)) assert.ok(/^ms-settings:|^https:/.test(m[1]) || rsOpen.includes(m[1]), 'cible open : ' + m[1]);
+
+  // le crochet de test n'existe jamais dans une version distribuée
+  const cargo = read('Cargo.toml'), rel = read('tools', 'release.ps1');
+  assert.ok(/^\[features\]\s*\n(?:#.*\n)*test-hooks = \[\]/m.test(cargo) && !/^default\s*=/m.test(cargo), 'test-hooks désactivé par défaut');
+  assert.ok(!/test-hooks|--features|--all-features/.test(rel.replace(/#.*$/gm, '').replace(/\$TestMarkers[^\n]*\n/, '')), 'release.ps1 n\'active pas test-hooks');
+  assert.ok(/'bao-confirm-hook'/.test(rel), 'marqueur du crochet recherché dans le binaire');
+  assert.ok(!/env::var|var_os|getenv/.test(guard) && !/env::var|var_os|getenv/.test(confirm), 'aucune variable d\'environnement lue par la garde');
+  const hookAt = confirm.indexOf('pub mod hook');
+  assert.ok(confirm.slice(Math.max(0, hookAt - 80), hookAt).includes('#[cfg(feature = "test-hooks")]'), 'module hook sous cfg');
+  { const l = confirm.split('\n'); const i = l.findIndex(x => x.includes('hook::current()')); assert.ok(i > 0 && l[i - 1].trim() === '#[cfg(feature = "test-hooks")]', 'appel du hook sous cfg');
+    const users = l.map((x, n) => [x, n]).filter(([x, n]) => /hook::/.test(x) && n > l.findIndex(y => y.includes('pub fn ask'))); assert.ok(users.every(([, n]) => n >= i && n <= i + 3), 'hook utilisé seulement dans le bloc cfg'); }
+  assert.ok(/bao-confirm-hook/.test(confirm), 'marqueur dans le code du crochet');
+  assert.ok(/MB_DEFBUTTON2/.test(confirm) && /MB_ICONWARNING/.test(confirm) && /IsWindow\(/.test(confirm), 'dialogue : défaut Non, avertissement, fenêtre requise');
+  console.log('confirmations : gardes statiques OK');
+}

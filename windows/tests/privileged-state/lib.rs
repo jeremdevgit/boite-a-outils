@@ -31,5 +31,28 @@ mod update_store;
 #[cfg(windows)]
 #[path = "../../src/backup_paths.rs"]
 mod backup_paths;
+#[cfg(windows)]
+#[path = "../../src/clean.rs"]
+mod clean;
+#[cfg(windows)]
+#[path = "../../src/langue.rs"]
+mod langue;
+#[path = "../../src/confirm_text.rs"]
+mod confirm_text;
+#[path = "../../src/reg_table.rs"]
+mod reg_table;
+#[path = "../../src/sysint_table.rs"]
+mod sysint_table;
+#[cfg(windows)]
+#[path = "../../src/host.rs"]
+mod host;
+#[cfg(windows)]
+#[path = "../../src/guard.rs"]
+mod guard;
+#[cfg(windows)]
+#[path = "../../src/confirm.rs"]
+mod confirm;
 #[cfg(all(test, windows))]
 mod regression;
+#[cfg(all(test, windows))]
+mod confirmations;

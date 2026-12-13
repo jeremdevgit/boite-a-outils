@@ -3,14 +3,14 @@
 # d'installateur quand son nom contient "Setup"), puis refuse de la livrer au moindre ecart :
 #  - aucun chemin ni identifiant de la machine de compilation dans le binaire ;
 #  - aucune dependance au Runtime Visual C++ ;
-#  - aucun code de test.
+#  - aucun code de test (dont le crochet de confirmation : la fonctionnalite Cargo de test n'est jamais activee ici).
 # Valeurs privees supplementaires a chercher : une par ligne dans
 # %LOCALAPPDATA%\BoiteAOutils-build\denylist.txt (hors du projet, jamais distribue).
 # Les versions publiees sur GitHub sont construites par .github/workflows/windows.yml avec ce script.
 # -Ci (GitHub Actions) : seuls les chemins et noms de la machine de construction sont cherches.
 param([string]$Out = (Join-Path (Split-Path $PSScriptRoot -Parent) 'dist'), [switch]$Ci)
 $Name = 'BoiteAOutils'
-$TestMarkers = @('bao_cmd.js', 'bao_test.log', 'BAO_SHOW_AT', 'BAO_FAKE_NO_WV2', 'BoiteAOutilsTest')
+$TestMarkers = @('bao_cmd.js', 'bao_test.log', 'BAO_SHOW_AT', 'BAO_FAKE_NO_WV2', 'BoiteAOutilsTest', 'bao-confirm-hook')
 $ErrorActionPreference = 'Stop'
 $projet = Split-Path $PSScriptRoot -Parent
 $target = 'x86_64-pc-windows-msvc'

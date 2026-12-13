@@ -33,7 +33,7 @@ const plural = (n, one, many) => tradn(n, '{n} ' + one, '{n} ' + many);
 
 let toastTimer = 0;
 function toast(msg) {
-  const t = $('#toast'); t.textContent = msg; t.hidden = false;
+  const t = $('#toast'); t.textContent = Amelio.toastText(msg); t.hidden = false;
   clearTimeout(toastTimer); toastTimer = setTimeout(() => (t.hidden = true), 3600);
 }
 
@@ -83,7 +83,8 @@ const bao = {
     if (!p) return;
     if (m.type === 'progress') { p.onProgress?.(m.data); return; }
     this.pending.delete(m.id);
-    m.ok ? p.ok(m.data) : p.ko(new Error(m.error));
+    if (m.ok) p.ok(m.data);
+    else { const e = new Error(Amelio.isCancelled(m.error) ? Amelio.CANCELLED_TEXT : m.error); e.cancelled = Amelio.isCancelled(m.error); p.ko(e); }
   },
 };
 window.bao = bao;
@@ -1175,18 +1176,17 @@ views.sysinternals = async (v, live) => {
         const has = st.have[t.f];
         return `<div class="item glass" data-si="${t.id}"><div class="ico">${t.gui ? '▣' : '›_'}</div><div><div class="title">${esc(t.n)} ${t.r ? riskBadge(t.r) : ''}<span class="badge plain">${t.gui ? 'Fenêtre' : 'Ligne de commande'}</span>${has ? '<span class="badge ok">Téléchargé</span>' : ''}</div>
           <div class="what">${esc(t.w)}</div>${t.note ? `<div class="cons">${esc(t.note)}</div>` : ''}${t.here ? `<div class="small" style="margin-top:4px">Équivalent simplifié dans la Boîte à outils : <a data-go="${t.here}" style="text-decoration:underline;cursor:pointer">${here[t.here]}</a></div>` : ''}
-          ${t.gui ? '' : `<div class="row" style="margin-top:8px"><input class="field grow mono small" data-args value="${esc(t.args || '')}" placeholder="Arguments (facultatif)" spellcheck="false"></div>`}<div class="tool-out"></div></div>
-          <div class="side"><button class="btn small primary" data-run>${has ? 'Lancer' : 'Télécharger et lancer'}</button><button class="btn small ghost" data-help title="Documentation officielle">?</button></div></div>`;
+          ${t.gui ? '' : t.presets ? `<div class="row" style="margin-top:8px"><select class="field grow small" data-preset aria-label="Préréglage">${t.presets.map(([id, l]) => `<option value="${esc(id)}">${esc(l)}</option>`).join('')}</select></div>` : `<div class="small muted" style="margin-top:8px">Aucun préréglage : cet outil demande des arguments, à lancer depuis un terminal (bouton « Dossier des outils »).</div>`}<div class="tool-out"></div></div>
+          <div class="side">${t.gui || t.presets ? `<button class="btn small primary" data-run>${has ? 'Lancer' : 'Télécharger et lancer'}</button>` : `<button class="btn small primary" data-run data-dl>${has ? 'Téléchargé' : 'Télécharger'}</button>`}<button class="btn small ghost" data-help title="Documentation officielle">?</button></div></div>`;
       }).join('')}</div>` : '';
     }).join('') + (q || $('#si-kind', v).value ? '' : `<h2>Non repris</h2><div class="card glass">${SYSINT_ABSENT.map(([a, b]) => `<div style="margin-bottom:8px"><b>${esc(a)}</b><div class="muted small">${esc(b)}</div></div>`).join('')}</div>`);
     $('#cnt', v).textContent = plural(n, 'outil', 'outils');
   };
   const run = async (t, item) => {
     const out = $('.tool-out', item), btn = $('[data-run]', item);
-    if (t.r === 'bad' && !await confirmAction(`Lancer ${t.n} ?`, `<p>${esc(t.w)}</p>`, 'Lancer', true)) return;
-    const args = t.gui ? '' : $('[data-args]', item).value;
-    if (/<[^>]+>/.test(args)) { toast('Remplacez d\'abord la partie entre < > par votre valeur'); $('[data-args]', item).focus(); return; }
-    if (t.r === 'warn' && !t.gui && !await confirmAction(`Lancer ${t.n} ?`, `<p>${esc(t.w)}</p><p class="mono small">${esc(t.f)} ${esc(args)}</p>`, 'Lancer', true)) return;
+    if (t.r === 'bad' && (t.gui || t.presets) && !await confirmAction(`Lancer ${t.n} ?`, `<p>${esc(t.w)}</p>`, 'Lancer', true)) return;
+    const preset = t.gui || !t.presets ? null : $('[data-preset]', item).value;
+    if (t.r === 'warn' && !t.gui && !await confirmAction(`Lancer ${t.n} ?`, `<p>${esc(t.w)}</p><p class="mono small">${esc(t.f)} ${esc(preset)}</p>`, 'Lancer', true)) return;
     btn.disabled = true;
     try {
       if (!st.have[t.f]) {
@@ -1195,12 +1195,14 @@ views.sysinternals = async (v, live) => {
         $('.badge.ok', item) || $('.title', item).insertAdjacentHTML('beforeend', '<span class="badge ok">Téléchargé</span>');
         btn.textContent = 'Lancer';
       }
-      if (t.gui) {
+      if (!t.gui && !t.presets) {
+        out.innerHTML = '<div class="note ok" style="margin-top:8px">Outil téléchargé et vérifié. Il ne se lance pas depuis l\'interface (arguments libres retirés).</div>';
+      } else if (t.gui) {
         await bao.call('sysint.run', { file: t.f, gui: true, eula: t.eula !== false });
         out.innerHTML = '<div class="note ok" style="margin-top:8px">Ouvert dans sa propre fenêtre.</div>';
       } else {
         out.innerHTML = '<div class="progress"><div class="spinner"></div><div class="grow small" data-line>Lancement…</div><button class="btn small" data-stop>Arrêter</button></div>';
-        const p = bao.call('sysint.run', { file: t.f, args, eula: t.eula !== false }, d => { const l = $('[data-line]', out); if (l) l.textContent = d.line; });
+        const p = bao.call('sysint.run', { file: t.f, preset, eula: t.eula !== false }, d => { const l = $('[data-line]', out); if (l) l.textContent = d.line; });
         $('[data-stop]', out).onclick = () => bao.cancel(p);
         const r = await p;
         out.innerHTML = `<div class="note ${r.code === 0 ? 'ok' : 'warn'}" style="margin-top:8px">${r.code === -2 ? 'Arrêté.' : r.code === 0 ? 'Terminé.' : `Terminé avec le code ${r.code}.`}</div><div class="console">${esc(r.output.trim() || '(aucune sortie)')}</div>`;
@@ -1223,7 +1225,6 @@ views.sysinternals = async (v, live) => {
     if (e.target.closest('[data-help]')) { bao.call('open', { target: `https://learn.microsoft.com/sysinternals/downloads/${t.id === 'autorunsc' ? 'autoruns' : t.id === 'tcpvcon' ? 'tcpview' : t.id === 'loadordc' ? 'loadorder' : t.id === 'loadord' ? 'loadorder' : t.id === 'cpustres' ? 'cpustres' : t.id === 'movefile' ? 'pendmoves' : t.id}` }); return; }
     if (e.target.closest('[data-run]')) run(t, item);
   });
-  v.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('[data-args]')) { const item = e.target.closest('[data-si]'); run(all.find(x => x.id === item.dataset.si), item); } });
   $('#q', v).oninput = e => { st.q = e.target.value; render(); };
   $('#si-kind', v).onchange = render;
   st.have = await bao.call('sysint.state').catch(() => ({}));
