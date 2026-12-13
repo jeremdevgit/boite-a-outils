@@ -129,8 +129,11 @@ mod platform {
                 continue;
             }
             match header.AceType {
-                0 => {
-                    // ACCESS_ALLOWED_ACE
+                // ACCESS_ALLOWED_ACE, et ACCESS_ALLOWED_CALLBACK_ACE (ACE conditionnelle, même
+                // disposition suivie d'une condition) : la condition ne peut que restreindre,
+                // la traiter comme inconditionnelle est prudent (WindowsApps en contient :
+                // BUILTIN\Users en lecture « WIN://SYSAPPID »)
+                0 | 9 => {
                     if (header.AceSize as usize) < std::mem::size_of::<ACCESS_ALLOWED_ACE>() {
                         return false;
                     }
@@ -450,6 +453,10 @@ mod platform {
             // propriétaire : contrôle inchangé (un niveau de confiance n'est pas un propriétaire admis)
             assert!(!sddl_safe("O:S-1-19-512-4096D:(A;;FA;;;SY)"));
             assert!(sddl_safe("O:BAD:(A;;FA;;;SY)(A;;FA;;;BA)"));
+            // ACE conditionnelles (WindowsApps) : lecture admise, écriture refusée comme une ACE simple
+            assert!(sddl_safe("O:BAD:(A;;FA;;;SY)(XA;;0x1200a9;;;BU;(Exists WIN://SYSAPPID))"));
+            assert!(!sddl_safe("O:BAD:(A;;FA;;;SY)(XA;;FA;;;BU;(Exists WIN://SYSAPPID))"));
+            assert!(!sddl_safe("O:BAD:(A;;FA;;;SY)(XA;;0x40000;;;S-1-5-21-1-2-3-1001;(Exists WIN://SYSAPPID))"));
         }
         #[test]
         fn protected_install_and_writable_acl_rejected() {

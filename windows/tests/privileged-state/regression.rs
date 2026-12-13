@@ -536,20 +536,7 @@ fn winget_from_windowsapps_is_accepted_when_elevated() {
     // winget.exe (WindowsApps) porte une ACE explicite S-1-19-512-4096 (niveau de confiance d'un
     // processus protégé) avec WDAC/WO : elle était prise pour un SID inconnu et winget refusé
     assert!(win::is_elevated());
-    let exe = winget::exe().unwrap_or_else(|e| {
-        // diagnostic : propriétaire et ACL de chaque niveau du chemin de winget.exe
-        let found = ps::run("winget_path", &serde_json::json!({})).unwrap();
-        let dir = PathBuf::from(found["paths"][0].as_str().unwrap_or_default());
-        let mut report = String::new();
-        for p in [dir.join("winget.exe"), dir.clone(), dir.parent().unwrap().to_path_buf(), dir.parent().unwrap().parent().unwrap().to_path_buf()] {
-            let out = win::command(win::system_tool(r"WindowsPowerShell\v1.0\powershell.exe"))
-                .args(["-NoProfile", "-Command", &format!("(Get-Acl -LiteralPath '{}').Sddl", p.display())])
-                .output()
-                .unwrap();
-            report += &format!("\n--- {} trusted={}\n{}", p.display(), install_security::trusted(&p), String::from_utf8_lossy(&out.stdout));
-        }
-        panic!("winget refusé : {e}{report}")
-    });
+    let exe = winget::exe().expect("winget.exe accepté");
     let text = exe.to_string_lossy().to_lowercase();
     assert!(text.contains(r"\windowsapps\microsoft.desktopappinstaller_") && text.ends_with(r"\winget.exe"), "{text}");
     assert!(install_security::trusted(&exe));
