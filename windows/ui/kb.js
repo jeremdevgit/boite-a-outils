@@ -617,3 +617,6 @@ const SYSINT_ABSENT = [
   ['jcd, listent', 'Outils pour Linux et macOS.'],
   ['Sysinternals Suite (archive complète)', 'Chaque outil se télécharge ici séparément, au moment où vous en avez besoin, depuis le site officiel de Microsoft.'],
 ];
+
+// Tests Node (tests/ameliorations.cjs) : aucune incidence dans le navigateur
+if (typeof module !== 'undefined' && module.exports) module.exports = { TWEAKS, SYSINT };

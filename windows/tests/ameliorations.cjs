@@ -258,7 +258,7 @@ console.log('ameliorations.cjs : OK');
 
 // ── Confirmations en mode administrateur (2.6) ─────────────────────────────
 {
-  const fs = require('node:fs'), vm = require('node:vm');
+  const fs = require('node:fs');
   const root = path.join(__dirname, '..');
   const read = (...p) => fs.readFileSync(path.join(root, ...p), 'utf8').replace(/\r\n/g, '\n');
   const main = read('src', 'main.rs'), guard = read('src', 'guard.rs'), confirm = read('src', 'confirm.rs');
@@ -298,9 +298,9 @@ console.log('ameliorations.cjs : OK');
   for (const s of scripts) assert.ok(classed.has(s) || internal.has(s), `script ps non classé : ${s}`);
 
   // sysint : table Rust = SYSINT (kb.js), PsExec absent, préréglages cohérents
-  const ctx = {}; vm.createContext(ctx);
-  vm.runInContext(read('ui', 'kb.js') + ';this.S = SYSINT; this.T = TWEAKS;', ctx);
-  const kb = ctx.S.flatMap(c => c.items);
+  const kbMod = require(path.join(root, 'ui', 'kb.js'));
+  const kb = kbMod.SYSINT.flatMap(c => c.items).map(t => ({ id: t.id, f: t.f, gui: !!t.gui, hasArgs: 'args' in t, presets: (t.presets || []).map(p => p[0]) }));
+  assert.ok(kb.length > 70, 'outils Sysinternals lus : ' + kb.length);
   const st = read('src', 'sysint_table.rs');
   const rsFiles = [...st.slice(st.indexOf('pub const FILES'), st.indexOf('pub const PRESETS')).matchAll(/\("([^"]+)", (true|false)\)/g)].map(m => [m[1], m[2] === 'true']);
   { const a = rsFiles.map(x => x[0]), b = kb.map(t => t.f); assert.equal(JSON.stringify([...a].sort()), JSON.stringify([...b].sort()), 'fichiers Sysinternals'); }
@@ -310,15 +310,15 @@ console.log('ameliorations.cjs : OK');
   const presets = [...st.slice(st.indexOf('pub const PRESETS')).matchAll(/\("([^"]+)", "([^"]+)", "((?:[^"\\]|\\.)*)"\),/g)].map(m => [m[1], m[2]]);
   for (const t of kb) {
     const mine = presets.filter(p => p[0] === t.f).map(p => p[1]).sort();
-    assert.equal(JSON.stringify([...(t.presets || [])].map(p => p[0]).sort()), JSON.stringify(mine), 'préréglages ' + t.f);
-    assert.ok(!('args' in t), 'plus d\'arguments libres : ' + t.id);
+    assert.equal(JSON.stringify([...t.presets].sort()), JSON.stringify(mine), 'préréglages ' + t.f);
+    assert.ok(!t.hasArgs, 'plus d\'arguments libres : ' + t.id);
   }
   assert.ok(!/data-args|Arguments \(facultatif\)/.test(app) && !/args, eula/.test(app), 'champ d\'arguments libre retiré');
 
   // registre : table Rust = TWEAKS + pause de Windows Update
   const rt = read('src', 'reg_table.rs');
   const rsReg = new Set([...rt.slice(rt.indexOf('pub const ENTRIES'), rt.indexOf('pub fn find')).matchAll(/^    \((.*)\),$/gm)].map(m => { const a = JSON.parse('[' + m[1].replace(/&\[/, '[') + ']'); return a[0] + '|' + a[1]; }));
-  const kbReg = new Set(ctx.T.flatMap(t => (t.reg || []).map(r => r.path + '|' + r.name)));
+  const kbReg = new Set(kbMod.TWEAKS.flatMap(t => (t.reg || []).map(r => r.path + '|' + r.name)));
   for (const k of kbReg) assert.ok(rsReg.has(k), 'registre absent de la table : ' + k);
   const extra = [...rsReg].filter(k => !kbReg.has(k));
   assert.ok(extra.every(k => k.startsWith('HKLM:\\SOFTWARE\\Microsoft\\WindowsUpdate\\UX\\Settings|Pause')), 'entrées en trop : ' + extra);
