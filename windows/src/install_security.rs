@@ -95,7 +95,7 @@ mod platform {
     }
     /// SID de niveau de confiance d'un processus protégé : autorité S-1-19
     /// (SECURITY_PROCESS_TRUST_AUTHORITY), type 512 (PROTECTION_TYPE_LITE) ou 1024
-    /// (PROTECTION_TYPE_FULL), quel que soit le niveau (4096, 8192…). Aucun compte ni
+    /// (PROTECTION_TYPE_FULL), niveaux observés 4096 (Windows) et 8192 (WinTcb). Aucun compte ni
     /// processus ordinaire ne peut porter ce SID : Windows le pose sur les fichiers des
     /// applications du Store (WindowsApps, dont winget.exe). Lu par l'API, jamais par sa chaîne.
     unsafe fn process_trust_sid(sid: PSID) -> bool {
@@ -111,7 +111,9 @@ mod platform {
             return false;
         }
         let kind = GetSidSubAuthority(sid, 0);
-        !kind.is_null() && matches!(*kind, 512 | 1024)
+        let level = GetSidSubAuthority(sid, 1);
+        // niveaux observés : 4096 (Windows), 8192 (WinTcb)
+        !kind.is_null() && !level.is_null() && matches!(*kind, 512 | 1024) && matches!(*level, 4096 | 8192)
     }
     /// Conservatively reject unknown allow ACEs and untrusted owners. Deny ACEs
     /// never make this check more permissive; complex DACLs therefore fail closed.
@@ -139,6 +141,10 @@ mod platform {
                     }
                     let ace = &*ptr.cast::<ACCESS_ALLOWED_ACE>();
                     let sid = std::ptr::addr_of!(ace.SidStart).cast_mut().cast();
+                    // en-tête (4) + masque (4) + SID entièrement contenus dans l'ACE
+                    if IsValidSid(sid) == 0 || 8 + GetLengthSid(sid) as usize > header.AceSize as usize {
+                        return false;
+                    }
                     // propriétaire : trusted_sid seul (inchangé) ; ACE : aussi les niveaux de confiance
                     if ace.Mask & danger != 0 && !trusted_sid(sid) && !process_trust_sid(sid) {
                         return false;
@@ -435,11 +441,11 @@ mod platform {
         }
         #[test]
         fn protected_process_trust_sids_are_classified_by_the_api() {
-            for ok in ["S-1-19-512-4096", "S-1-19-1024-8192", "S-1-19-512-1536"] {
+            for ok in ["S-1-19-512-4096", "S-1-19-1024-8192", "S-1-19-1024-4096", "S-1-19-512-8192"] {
                 let (p, _f) = sid(ok);
                 assert!(unsafe { process_trust_sid(p) }, "{ok}");
             }
-            for bad in ["S-1-19-256-4096", "S-1-19-512", "S-1-19-512-4096-1", "S-1-5-21-1-2-3-1001", "S-1-5-32-545", "S-1-16-12288", "S-1-15-2-1"] {
+            for bad in ["S-1-19-512-1536", "S-1-19-1024-0", "S-1-19-256-4096", "S-1-19-512", "S-1-19-512-4096-1", "S-1-5-21-1-2-3-1001", "S-1-5-32-545", "S-1-16-12288", "S-1-15-2-1"] {
                 let (p, _f) = sid(bad);
                 assert!(!unsafe { process_trust_sid(p) }, "{bad}");
             }

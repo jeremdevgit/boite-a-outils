@@ -223,7 +223,16 @@ console.log('ameliorations.cjs : OK');
   assert.ok(/let mut environment = user_environment\(token\.as_raw_handle\(\)\);/.test(src('user_context.rs')));
   assert.ok(/CreateEnvironmentBlock\(&mut block, token, 0\)/.test(src('user_context.rs')) && /DestroyEnvironmentBlock\(block\)/.test(src('user_context.rs')));
   const asUser = src('win.rs').split('pub fn open_as_user_args(')[1].split(/\r?\n\}\r?\n/)[0];
-  assert.ok(/\.env_clear\(\)\s*\.envs\(crate::user_context::standard_user_environment\(\)\)/.test(asUser), 'runas /trustlevel : environnement utilisateur');
+  // runas.exe tourne élevé : environnement reconstruit, seul TEMP/TMP pointe chez l'utilisateur ;
+  // l'environnement de l'utilisateur (CreateEnvironmentBlock) ne sert qu'à CreateProcessAsUserW
+  assert.ok(/let mut runas = command\(system_tool\("runas\.exe"\)\);\s*if let Some\(t\) = user_temp\(\) \{\s*runas\.env\("TEMP", &t\)\.env\("TMP", &t\);/.test(asUser), 'runas /trustlevel : elevated_env + TEMP utilisateur');
+  assert.ok(!/env_clear|user_environment/.test(asUser), 'runas élevé sans environnement utilisateur');
+  for (const f of fs.readdirSync(srcDir).filter(n => n.endsWith('.rs'))) {
+    const t = src(f);
+    assert.ok(!/standard_user_environment/.test(t), `${f} : standard_user_environment supprimé`);
+    if (f !== 'user_context.rs') assert.ok(!/user_environment\(/.test(t), `${f} : environnement utilisateur hors de CreateProcessAsUserW`);
+  }
+  assert.equal((src('user_context.rs').match(/(?<!fn )user_environment\(/g) || []).length, 1, 'user_environment n\'alimente que CreateProcessAsUserW');
   assert.equal((src('setup.rs').match(/app_command\(&dir\)\.spawn\(\)/g) || []).length, 2, 'setup.rs : relance par app_command');
   assert.ok(/c\.env\("TEMP", &t\)\.env\("TMP", &t\)/.test(src('setup.rs').split('fn app_command')[1]));
   // Scripts : jamais d'ouverture d'URI ou de document par le shell (Start-Process, Invoke-Item, ii,

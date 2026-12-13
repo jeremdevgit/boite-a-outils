@@ -276,7 +276,7 @@ pub struct Output {
 /// TEMP de son profil), lu par CreateEnvironmentBlock(jeton, FALSE) : rien n'est hérité du
 /// processus élevé. Repli si l'API échoue : environnement reconstruit (win::elevated_env)
 /// avec TEMP/TMP = LocalAppData\Temp de l'utilisateur.
-pub fn user_environment(token: HANDLE) -> Vec<(std::ffi::OsString, std::ffi::OsString)> {
+fn user_environment(token: HANDLE) -> Vec<(std::ffi::OsString, std::ffi::OsString)> {
     use std::os::windows::ffi::OsStringExt;
     use windows_sys::Win32::System::Environment::{CreateEnvironmentBlock, DestroyEnvironmentBlock};
     let mut block: *mut core::ffi::c_void = std::ptr::null_mut();
@@ -316,14 +316,6 @@ pub fn user_environment(token: HANDLE) -> Vec<(std::ffi::OsString, std::ffi::OsS
         env.push(("TMP".into(), t.into_os_string()));
     }
     env
-}
-
-/// Environnement d'un enfant lancé sous jeton d'utilisateur standard (runas /trustlevel…).
-pub fn standard_user_environment() -> Vec<(std::ffi::OsString, std::ffi::OsString)> {
-    match restricted_token() {
-        Ok(t) => user_environment(t.as_raw_handle()),
-        Err(_) => user_environment(std::ptr::null_mut()),
-    }
 }
 
 /// Spawn with an explicit restricted primary token; thread impersonation alone

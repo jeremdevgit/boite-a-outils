@@ -604,10 +604,14 @@ pub fn open_as_user_args(exe: &str, args: &str) {
         let _ = command(exe).raw_arg(args).spawn();
         return;
     }
-    // l'enfant non élevé reçoit l'environnement de l'utilisateur, pas celui du processus élevé
-    let _ = command(system_tool("runas.exe"))
-        .env_clear()
-        .envs(crate::user_context::standard_user_environment())
+    // runas.exe tourne élevé : environnement reconstruit (elevated_env), jamais celui de
+    // l'utilisateur (PATH, SystemRoot de HKCU\Environment) ; seul TEMP/TMP devient le dossier
+    // temporaire de l'utilisateur, où l'enfant sans droits peut écrire
+    let mut runas = command(system_tool("runas.exe"));
+    if let Some(t) = user_temp() {
+        runas.env("TEMP", &t).env("TMP", &t);
+    }
+    let _ = runas
         .raw_arg(format!(
             "/trustlevel:0x20000 \"\\\"{exe}\\\" {}\"",
             args.replace('"', "\\\"")

@@ -493,12 +493,7 @@ fn user_children_get_the_user_environment_not_the_elevated_one() {
     std::env::set_var("TEMP", &private_temp);
     std::env::set_var("TMP", &private_temp);
 
-    let env = user_context::standard_user_environment();
-    let user_temp = env
-        .iter()
-        .find(|(k, _)| k.to_string_lossy().eq_ignore_ascii_case("TEMP"))
-        .map(|(_, v)| PathBuf::from(v))
-        .expect("TEMP de l'utilisateur");
+    let user_temp = win::user_temp().expect("TEMP de l'utilisateur");
     assert!(!user_temp.starts_with(&private), "{}", user_temp.display());
 
     // script sous jeton utilisateur (ps::run des opérations utilisateur) : écrit dans $env:TEMP
