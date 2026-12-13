@@ -135,3 +135,37 @@ fn every_sensitive_command_is_denied_on_no() {
     }
     answer(None);
 }
+
+#[test]
+fn junction_swapped_after_validation_is_refused() {
+    let dir = plain_temp("toctou");
+    let sub = dir.join("sub");
+    let other = dir.join("autre");
+    std::fs::create_dir_all(&sub).unwrap();
+    std::fs::create_dir_all(&other).unwrap();
+    std::fs::write(other.join("f.txt"), b"x").unwrap();
+    std::fs::write(sub.join("f.txt"), b"x").unwrap();
+    let target = sub.join("f.txt");
+    let a = json!({ "paths": [target.to_string_lossy()] });
+    answer(Some(true));
+    // validation et confirmation passent ; pendant la « boîte ouverte » le dossier devient une jonction
+    let r = run("files.recycle", &a, |c| {
+        std::fs::remove_dir_all(&sub).unwrap();
+        win::command(win::system_tool("cmd.exe")).args(["/c", "mklink", "/J", &sub.to_string_lossy(), &other.to_string_lossy()]).output().unwrap();
+        let list: Vec<PathBuf> = c["paths"].as_array().unwrap().iter().map(|p| PathBuf::from(p.as_str().unwrap())).collect();
+        host::verify_and_pin(&list, false).map(|_| ())
+    });
+    assert!(r.is_err(), "{r:?}");
+    assert!(other.join("f.txt").exists(), "la cible de la jonction doit rester intacte");
+    // parents verrouillés : un dossier tenu ne peut plus être renommé pendant l'opération
+    let real = dir.join("reel");
+    std::fs::create_dir_all(&real).unwrap();
+    std::fs::write(real.join("g.txt"), b"x").unwrap();
+    let pins = host::verify_and_pin(&[real.join("g.txt")], false).unwrap();
+    assert!(std::fs::rename(&real, dir.join("renomme")).is_err());
+    drop(pins);
+    assert!(std::fs::rename(&real, dir.join("renomme")).is_ok());
+    answer(None);
+    let _ = std::fs::remove_dir(&sub);
+    let _ = std::fs::remove_dir_all(&dir);
+}

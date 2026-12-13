@@ -95,3 +95,56 @@ pub fn journal_entry(id: u64) -> Option<(String, Option<String>)> {
     let target = ["name", "guid", "key"].iter().find_map(|k| e.undo_args[k].as_str().map(String::from));
     Some((e.undo_script, target))
 }
+
+/// Dossier ouvert sans partage de suppression ni de renommage : tant qu'il est tenu, il ne peut plus être
+/// remplacé par une jonction.
+pub struct Pin(windows_sys::Win32::Foundation::HANDLE);
+impl Drop for Pin {
+    fn drop(&mut self) {
+        unsafe { windows_sys::Win32::Foundation::CloseHandle(self.0) };
+    }
+}
+
+fn pin_dir(dir: &Path) -> Result<Pin, String> {
+    use windows_sys::Win32::Storage::FileSystem::*;
+    let w = crate::win::w(&dir.to_string_lossy());
+    // FILE_FLAG_OPEN_REPARSE_POINT : ouvre le point d'analyse lui-même au lieu de le suivre
+    let h = unsafe { CreateFileW(w.as_ptr(), FILE_LIST_DIRECTORY, FILE_SHARE_READ | FILE_SHARE_WRITE, std::ptr::null(), OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, std::ptr::null_mut()) };
+    if h as isize == -1 || h.is_null() {
+        return Err("dossier parent inaccessible".into());
+    }
+    let pin = Pin(h);
+    let mut info: BY_HANDLE_FILE_INFORMATION = unsafe { std::mem::zeroed() };
+    if unsafe { GetFileInformationByHandle(h, &mut info) } == 0 || info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+        return Err("jonction ou lien refusé dans le chemin".into());
+    }
+    Ok(pin)
+}
+
+/// Revalide chaque chemin APRÈS la confirmation : ouvre et garde tous ses dossiers parents (de la racine du
+/// lecteur au parent direct) puis recontrôle le chemin. À garder jusqu'à la fin de l'opération.
+pub fn verify_and_pin(paths: &[PathBuf], include_self: bool) -> Result<Vec<Pin>, String> {
+    let mut pins = Vec::new();
+    let mut seen: Vec<String> = Vec::new();
+    for p in paths {
+        let s = p.to_string_lossy().to_string();
+        if include_self {
+            crate::guard::plain_path_syntax(&s)?;
+        } else {
+            crate::guard::safe_target(&s)?;
+        }
+        let mut chain: Vec<&Path> = p.ancestors().skip(usize::from(!include_self)).filter(|a| a.parent().is_some() || a.to_string_lossy().len() >= 3).collect();
+        chain.reverse();
+        for a in chain {
+            let key = a.to_string_lossy().to_lowercase();
+            if !seen.contains(&key) {
+                pins.push(pin_dir(a)?);
+                seen.push(key);
+            }
+        }
+        if !path_is_direct(p) {
+            return Err("chemin modifié depuis la confirmation : opération refusée".into());
+        }
+    }
+    Ok(pins)
+}

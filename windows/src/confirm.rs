@@ -45,7 +45,7 @@ pub mod hook {
 
 /// Demande l'accord de l'utilisateur ; `Err("annulé par l'utilisateur")` s'il refuse ou si la demande ne peut pas être posée.
 pub fn ask(p: &Prompt) -> Result<(), String> {
-    let (title, body) = render(p, crate::langue::index());
+    let (title, body) = render(p, crate::langue::index_windows());
     #[cfg(feature = "test-hooks")]
     if let Some(yes) = hook::current() {
         hook::record(format!("{title}\n{body}"));

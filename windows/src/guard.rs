@@ -467,7 +467,7 @@ fn fixed(cmd: &str, c: Class, a: &Value) -> Res<Checked> {
                 return Err("aucune mise à jour disponible".into());
             }
             let items = pending.iter().map(|i| Item::Plain(i.clone())).collect();
-            sens(json!({}), Prompt::new(K::ActWingetUpgradeAll).list(K::LPackage, items))
+            sens(json!({ "ids": pending }), Prompt::new(K::ActWingetUpgradeAll).list(K::LPackage, items))
         }
         "backup.run" => check_backup(a),
         "journal.undo" => {

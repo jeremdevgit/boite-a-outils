@@ -692,6 +692,8 @@ fn run_checked(cmd: &str, a: &Value, cancel: &AtomicBool, progress: &(dyn Fn(Val
             if list.iter().any(|p| is_protected_path(p)) {
                 return Err("un des éléments est un dossier système protégé".into());
             }
+            // après la confirmation : chemins revalidés, parents verrouillés jusqu'à la fin
+            let _pins = host::verify_and_pin(&list, false)?;
             let failed = win::recycle(&list);
             let ok = list.len() - failed;
             disktree::forget(&ids);
@@ -738,6 +740,7 @@ fn run_checked(cmd: &str, a: &Value, cancel: &AtomicBool, progress: &(dyn Fn(Val
             if list.iter().any(|p| is_protected_path(p)) {
                 return Err("un des éléments est un dossier système protégé".into());
             }
+            let _pins = host::verify_and_pin(&list, false)?;
             let failed = win::recycle(&list);
             let ok = list.len() - failed;
             if ok > 0 {
@@ -749,6 +752,9 @@ fn run_checked(cmd: &str, a: &Value, cancel: &AtomicBool, progress: &(dyn Fn(Val
         "files.delete_dirs" => {
             // dossiers vides uniquement : remove_dir échoue sur un dossier non vide
             let list = paths(&a["paths"]);
+            // un dossier contenu dans un autre de la liste disparaît avec lui : seuls les plus hauts sont verrouillés
+            let top: Vec<PathBuf> = list.iter().filter(|p| !list.iter().any(|q| q != *p && p.starts_with(q))).cloned().collect();
+            let _pins = host::verify_and_pin(&top, false)?;
             let mut ok = 0;
             for p in &list {
                 if !is_protected_path(p) && remove_empty_tree(p) {
@@ -940,14 +946,26 @@ fn run_checked(cmd: &str, a: &Value, cancel: &AtomicBool, progress: &(dyn Fn(Val
             journal::add(&title, r["message"].as_str().unwrap_or(""), "", Value::Null);
             Ok(r)
         }
+        // exactement les identifiants montrés dans la confirmation, un par un
         "winget.upgradeAll" => {
-            let r = winget::upgrade_all(cancel, &|l| progress(json!({ "line": l })))?;
-            journal::add("Mise à jour de tous les logiciels", r["message"].as_str().unwrap_or(""), "", Value::Null);
-            Ok(r)
+            let ids: Vec<String> = a["ids"].as_array().map(|x| x.iter().filter_map(|i| i.as_str().map(String::from)).collect()).unwrap_or_default();
+            let (mut ok, mut failed) = (0, Vec::new());
+            for id in &ids {
+                if cancel.load(Ordering::Relaxed) {
+                    break;
+                }
+                let r = winget::upgrade(id, cancel, &|l| progress(json!({ "line": l })))?;
+                if r["ok"].as_bool() == Some(true) { ok += 1 } else { failed.push(format!("{id} : {}", r["message"].as_str().unwrap_or(""))) }
+            }
+            let message = if failed.is_empty() { format!("{ok} logiciel(s) mis à jour") } else { failed.join(" ; ") };
+            journal::add("Mise à jour de tous les logiciels", &message, "", Value::Null);
+            Ok(json!({ "ok": failed.is_empty(), "message": message }))
         }
         "backup.pick" => Ok(json!({ "path": backup::pick_folder(), })),
         "backup.free" => Ok(json!({ "free": backup::free_space(a["path"].as_str().unwrap_or("")) })),
         "backup.run" => {
+            // destination revalidée et verrouillée (elle et ses parents) pendant la sauvegarde
+            let _pins = host::verify_and_pin(&[PathBuf::from(a["dest"].as_str().unwrap_or(""))], true)?;
             let r = backup::run(a, cancel, progress)?;
             journal::add("Sauvegarde propre", r["report"][0].as_str().unwrap_or(""), "", Value::Null);
             Ok(r)
