@@ -31,9 +31,15 @@ mod update_store;
 #[cfg(windows)]
 #[path = "../../src/backup_paths.rs"]
 mod backup_paths;
+/// Catégories de nettoyage factices : clean.rs dépend de modules sans rapport avec ces tests.
 #[cfg(windows)]
-#[path = "../../src/clean.rs"]
-mod clean;
+mod clean {
+    pub struct Cat {
+        pub id: &'static str,
+        pub label: &'static str,
+    }
+    pub const CATS: &[Cat] = &[Cat { id: "temp_user", label: "Fichiers temporaires" }, Cat { id: "wer", label: "Rapports d'erreurs" }];
+}
 #[cfg(windows)]
 #[path = "../../src/langue.rs"]
 mod langue;
