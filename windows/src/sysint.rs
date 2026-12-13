@@ -7,7 +7,7 @@ use serde_json::{json, Value};
 use std::io::Read;
 use std::os::windows::process::CommandExt;
 use std::path::PathBuf;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 /// Seuls ces fichiers de live.sysinternals.com peuvent être téléchargés et lancés.
@@ -137,7 +137,7 @@ pub fn run(
     if crate::win::is_elevated() && !crate::install_security::trusted(&path) {
         return Err(crate::install_security::UNSAFE_DIRECTORY.into());
     }
-    let mut cmd = Command::new(&path);
+    let mut cmd = crate::win::command(&path);
     cmd.current_dir(directory);
     let line = format!("{}{}", if eula { "-accepteula " } else { "" }, args.trim());
     if !line.trim().is_empty() {

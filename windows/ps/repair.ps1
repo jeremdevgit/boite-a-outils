@@ -4,12 +4,12 @@ function Restart-Shell {
   Get-Process explorer -ErrorAction SilentlyContinue | Stop-Process -Force
   # Windows relance l'Explorateur de lui-même (AutoRestartShell) ; sinon, lancé sans droits administrateur
   for ($i = 0; $i -lt 20 -and -not (Get-Process explorer -ErrorAction SilentlyContinue); $i++) { Start-Sleep -Milliseconds 250 }
-  if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { & "$env:SystemRoot\System32\runas.exe" /trustlevel:0x20000 "$env:SystemRoot\explorer.exe" | Out-Null }
+  if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { & "$WinDir\System32\runas.exe" /trustlevel:0x20000 "$WinDir\explorer.exe" | Out-Null }
 }
 switch ($A.action) {
   'explorer' { Restart-Shell; Out-Json @{ ok = $true }; return }
   'iconcache' {
-    & "$env:SystemRoot\System32\ie4uinit.exe" -show 2>&1 | Out-Null
+    & "$WinDir\System32\ie4uinit.exe" -show 2>&1 | Out-Null
     Get-Process explorer -ErrorAction SilentlyContinue | Stop-Process -Force
     Start-Sleep -Milliseconds 500
     $n = 0
@@ -24,7 +24,7 @@ switch ($A.action) {
     $svcs = 'wuauserv', 'bits', 'cryptsvc', 'msiserver', 'usosvc'
     foreach ($s in $svcs) { try { Stop-Service -Name $s -Force -ErrorAction Stop } catch {} }
     $done = @()
-    foreach ($d in "$env:SystemRoot\SoftwareDistribution", "$env:SystemRoot\System32\catroot2") {
+    foreach ($d in "$WinDir\SoftwareDistribution", "$WinDir\System32\catroot2") {
       if (-not (Test-Path -LiteralPath $d)) { continue }
       $bak = "$d.bak"
       if (Test-Path -LiteralPath $bak) { Remove-Item -LiteralPath $bak -Recurse -Force -ErrorAction SilentlyContinue }
@@ -33,7 +33,7 @@ switch ($A.action) {
     foreach ($s in 'cryptsvc', 'bits', 'wuauserv') { try { Start-Service -Name $s -ErrorAction Stop } catch {} }
     Out-Json @{ ok = $true; renamed = $done; detail = "Dossiers renommés en .bak : $($done -join ', ')" }; return
   }
-  'storecache' { Start-Process "$env:SystemRoot\System32\wsreset.exe"; Out-Json @{ ok = $true }; return }
+  'storecache' { Start-Process "$WinDir\System32\wsreset.exe"; Out-Json @{ ok = $true }; return }
   'history' {
     $n = 0
     foreach ($d in "$env:APPDATA\Microsoft\Windows\Recent", "$env:APPDATA\Microsoft\Windows\Recent\AutomaticDestinations", "$env:APPDATA\Microsoft\Windows\Recent\CustomDestinations") {
@@ -72,7 +72,7 @@ switch ($A.action) {
     if (-not (Get-CimInstance Win32_Battery -ErrorAction SilentlyContinue)) { throw "Aucune batterie détectée : ce rapport ne concerne que les PC portables." }
     $f = Join-Path $env:BAO_DATA 'rapport-batterie.html'
     Remove-Item -LiteralPath $f -Force -ErrorAction SilentlyContinue
-    & "$env:SystemRoot\System32\powercfg.exe" /batteryreport /output "$f" 2>&1 | Out-Null
+    & "$WinDir\System32\powercfg.exe" /batteryreport /output "$f" 2>&1 | Out-Null
     if (-not (Test-Path -LiteralPath $f)) { throw "Aucune batterie détectée sur ce PC" }
     Out-Json @{ ok = $true; path = $f }; return
   }

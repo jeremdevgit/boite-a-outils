@@ -117,6 +117,7 @@ const TITLES = { home: 'Accueil', startup: 'Démarrage', services: 'Services', p
 const router = {
   view: 'home', token: 0, cleanup: [],
   go(view) {
+    if (!Object.prototype.hasOwnProperty.call(views, view)) view = 'home';
     this.cleanup.forEach(f => f()); this.cleanup = [];
     this.view = view;
     $$('#nav a').forEach(a => a.classList.toggle('on', a.dataset.view === view));
@@ -200,8 +201,9 @@ async function quickCheck(v, live, info, force = false) {
   const recos = [];
   const add = (level, title, text, view, btn) => recos.push({ level, title, text, view, btn });
   const cached = Amelio.cacheGet(localStorage, 'dash', Infinity, Date.now());
-  if (cached && !force) {
-    showDash(v, cached.value.recos, cached.value.at);
+  const dash = cached && Amelio.dashCache(cached.value);
+  if (dash && !force) {
+    showDash(v, dash.recos, dash.at);
     if (cached.age < DASH_TTL) return;
   }
   for (const d of info.drives) {
@@ -245,7 +247,7 @@ async function quickCheck(v, live, info, force = false) {
   }
   // mises à jour logicielles : seulement ce que l'utilisateur a déjà demandé à winget (jamais d'appel réseau automatique)
   const sw = Amelio.cacheGet(localStorage, 'swupdates', Infinity, Date.now());
-  if (sw && sw.value.count > 0) add('info', plural(sw.value.count, 'logiciel à mettre à jour', 'logiciels à mettre à jour'), `Dernière vérification : ${fmtDate(Date.now() - sw.age)}.`, 'swupdates', 'Mettre à jour');
+  if (sw && Number.isInteger(sw.value?.count) && sw.value.count > 0) add('info', plural(sw.value.count, 'logiciel à mettre à jour', 'logiciels à mettre à jour'), `Dernière vérification : ${fmtDate(Date.now() - sw.age)}.`, 'swupdates', 'Mettre à jour');
   for (const d of info.drives) {
     if (d.total && d.free / d.total >= .12 && d.free < 5e9) add('warn', `Disque ${d.drive} presque plein`, `Il ne reste que ${fmtSize(d.free)}.`, 'large', 'Trouver les fichiers lourds');
   }
@@ -267,8 +269,11 @@ function showDash(v, recos, at) {
   const L = { good: ['ok', 'En bonne santé'], fair: ['warn', 'À surveiller'], bad: ['bad', 'À corriger'] }[hs.level];
   $('#health', v).innerHTML = `<h3>Santé du PC</h3><div class="row"><b style="font-size:34px;font-weight:650">${hs.score}</b><span class="muted">/ 100</span><span class="badge ${L[0]}">${esc(trad(L[1]))}</span></div>
     <div class="bar${hs.level === 'bad' ? ' hot' : ''}"><i style="width:${hs.score}%"></i></div>
-    <div class="muted small" style="margin-top:8px">${esc(trad('Analyse du {0}', { 0: fmtDateTime(at) }))} · <a href="#" data-refresh-dash>${esc(trad('Actualiser'))}</a></div>`;
-  box.innerHTML = recos.length ? recos.map(r => `<div class="item glass"><div class="ico" style="color:var(--${r.level === 'ok' ? 'ok' : r.level})">${r.level === 'bad' ? '!' : r.level === 'warn' ? '!' : 'i'}</div><div><div class="title">${esc(r.title)}</div><div class="what">${esc(r.text)}</div></div><div class="side">${r.view ? `<button class="btn small" data-go="${r.view}">${esc(r.btn)}</button>` : ''}</div></div>`).join('')
+    <div class="muted small" style="margin-top:8px">${esc(trad('Analyse du {0}', { 0: fmtDateTime(new Date(at)) }))} · <a href="#" data-refresh-dash>${esc(trad('Actualiser'))}</a></div>`;
+  // `recos` peut venir du cache localStorage (dossier de données modifiable par l'utilisateur) :
+  // niveau pris dans une liste fermée, tout le reste échappé
+  const LEVELS = ['bad', 'warn', 'info', 'ok'];
+  box.innerHTML = recos.length ? recos.map(r => { const lv = LEVELS.includes(r.level) ? r.level : 'info'; return `<div class="item glass"><div class="ico" style="color:var(--${lv})">${lv === 'bad' || lv === 'warn' ? '!' : 'i'}</div><div><div class="title">${esc(r.title)}</div><div class="what">${esc(r.text)}</div></div><div class="side">${r.view ? `<button class="btn small" data-go="${esc(r.view)}">${esc(r.btn)}</button>` : ''}</div></div>`; }).join('')
     : '<div class="note ok">Rien à signaler : le PC est en bon état.</div>';
   box.onclick = e => { const b = e.target.closest('[data-go]'); if (b) router.go(b.dataset.go); };
   v.onclick = e => { if (e.target.closest('[data-refresh-dash]')) { e.preventDefault(); $('#health', v).querySelector('[data-refresh-dash]').textContent = '…'; quickCheck(v, () => router.view === 'home', state.info, true); } };
@@ -1307,4 +1312,6 @@ async function boot() {
   $('#admin-state').innerHTML = state.elevated ? '<span style="color:var(--ok)">●</span> Administrateur' : '<span style="color:var(--warn)">●</span> Mode limité<button class="btn small" data-act="elevate">Relancer en administrateur</button>';
   router.go('home');
 }
-boot();
+// après le chargement de tous les scripts (histo.js, net.js… sont inclus après app.js) :
+// sinon l'accueil peut s'afficher avant que diskHistory existe (« diskHistory is not defined »)
+document.addEventListener('DOMContentLoaded', boot);

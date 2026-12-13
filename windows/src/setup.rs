@@ -59,7 +59,7 @@ pub fn run(mode: Mode, args: &[String]) {
         // même en cas d'échec : l'application (ancienne ou nouvelle) repart, et signale l'échec au lancement suivant
         if args.iter().any(|a| a == "--relance") {
             let dir = install::installed_dir().unwrap_or_else(install::default_dir);
-            let _ = std::process::Command::new(dir.join(install::APP_EXE)).current_dir(&dir).spawn();
+            let _ = app_command(&dir).spawn();
         }
         std::process::exit(if ok { 0 } else { 1 });
     }
@@ -68,10 +68,10 @@ pub fn run(mode: Mode, args: &[String]) {
         return;
     }
 
-    let webview_dir = match crate::win::operation_data_dir() {
-        Ok(dir) => dir.join("WebView2-Setup"),
+    let webview_dir = match crate::win::webview_data_dir("WebView2-Setup") {
+        Ok(dir) => dir,
         Err(e) => {
-            crate::runtime::webview_failed(&e);
+            crate::runtime::webview_failed(&e, None);
             return;
         }
     };
@@ -89,7 +89,7 @@ pub fn run(mode: Mode, args: &[String]) {
     crate::dark_title_bar(window.hwnd() as isize);
     let p = proxy.clone();
     let png = crate::icon_png();
-    let mut ctx = wry::WebContext::new(Some(webview_dir));
+    let mut ctx = wry::WebContext::new(Some(webview_dir.clone()));
     let webview = WebViewBuilder::new_with_web_context(&mut ctx)
         .with_background_color((14, 16, 24, 255))
         .with_custom_protocol("bao".into(), move |_id, req| {
@@ -110,7 +110,7 @@ pub fn run(mode: Mode, args: &[String]) {
         .build(&window);
     let webview = match webview {
         Ok(w) => w,
-        Err(e) => return crate::runtime::webview_failed(&e),
+        Err(e) => return crate::runtime::webview_failed(&e, Some(&webview_dir)),
     };
 
     event_loop.run(move |event, _, flow| {
@@ -173,7 +173,7 @@ pub fn run(mode: Mode, args: &[String]) {
                     }
                     "launch" => {
                         let dir = install::installed_dir().unwrap_or_else(install::default_dir);
-                        let _ = std::process::Command::new(dir.join(install::APP_EXE)).current_dir(&dir).spawn();
+                        let _ = app_command(&dir).spawn();
                     }
                     "close" => *flow = ControlFlow::Exit,
                     _ => {}
@@ -188,4 +188,15 @@ pub fn run(mode: Mode, args: &[String]) {
             _ => {}
         }
     });
+}
+
+/// Relance de l'application installée (installateur, mise à jour) : environnement nettoyé, mais
+/// TEMP/TMP de l'utilisateur, pas le magasin privé (ses enfants non élevés doivent pouvoir y écrire).
+fn app_command(dir: &std::path::Path) -> std::process::Command {
+    let mut c = crate::win::command(dir.join(install::APP_EXE));
+    c.current_dir(dir);
+    if let Some(t) = crate::win::user_temp() {
+        c.env("TEMP", &t).env("TMP", &t);
+    }
+    c
 }

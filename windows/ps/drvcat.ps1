@@ -55,13 +55,13 @@ if ($A.action -eq 'install') {
       Invoke-WebRequest -UseBasicParsing -Uri $u -OutFile $f -TimeoutSec 1800
       $sig = Get-AuthenticodeSignature $f
       if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation') { throw "Fichier téléchargé non signé par Microsoft ($($sig.Status))" }
-      $out = & "$env:SystemRoot\System32\expand.exe" -F:* $f $ext 2>&1
+      $out = & "$WinDir\System32\expand.exe" -F:* $f $ext 2>&1
       if ($LASTEXITCODE) { throw "Extraction impossible : $($out -join ' ')" }
     }
     # certains paquets contiennent eux-mêmes des .cab
-    foreach ($c in Get-ChildItem $ext -Recurse -Filter *.cab) { $sub = Join-Path $c.DirectoryName $c.BaseName; New-Item -ItemType Directory -Force $sub | Out-Null; & "$env:SystemRoot\System32\expand.exe" -F:* $c.FullName $sub | Out-Null }
+    foreach ($c in Get-ChildItem $ext -Recurse -Filter *.cab) { $sub = Join-Path $c.DirectoryName $c.BaseName; New-Item -ItemType Directory -Force $sub | Out-Null; & "$WinDir\System32\expand.exe" -F:* $c.FullName $sub | Out-Null }
     if (-not (Get-ChildItem $ext -Recurse -Filter *.inf)) { throw 'Le paquet ne contient aucun pilote (.inf)' }
-    $log = & "$env:SystemRoot\System32\pnputil.exe" /add-driver (Join-Path $ext '*.inf') /subdirs /install 2>&1
+    $log = & "$WinDir\System32\pnputil.exe" /add-driver (Join-Path $ext '*.inf') /subdirs /install 2>&1
     $code = $LASTEXITCODE
     $text = ($log | ForEach-Object { [string]$_ }) -join "`n"
     $updated = [regex]::Matches($text, '(?im)(installé|installed|updated|mis à jour).*(périphérique|device)').Count

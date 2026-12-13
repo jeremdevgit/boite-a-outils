@@ -3,8 +3,8 @@
 switch ($A.action) {
   'clearDelivery' { try { Delete-DeliveryOptimizationCache -Force } catch {}; Out-Json @{ ok = $true }; return }
   'hibernate' {
-    $was = Test-Path -LiteralPath "$env:SystemDrive\hiberfil.sys"
-    & "$env:SystemRoot\System32\powercfg.exe" /hibernate $(if ($A.on) { 'on' } else { 'off' }) 2>&1 | Out-Null
+    $was = Test-Path -LiteralPath "$SysDrive\hiberfil.sys"
+    & "$WinDir\System32\powercfg.exe" /hibernate $(if ($A.on) { 'on' } else { 'off' }) 2>&1 | Out-Null
     Out-Json @{ ok = $true; detail = "Veille prolongée : $(if ($A.on) { 'activée' } else { 'désactivée' })"; undo = @{ script = 'system'; args = @{ action = 'hibernate'; on = $was } } }
     return
   }
@@ -56,9 +56,9 @@ $os = Get-CimInstance Win32_OperatingSystem
 $cv = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'
 $cpu = (Get-CimInstance Win32_Processor | Select-Object -First 1).Name
 $gpus = @(Get-CimInstance Win32_VideoController | Where-Object { $_.Name -notmatch 'Virtual|Remote|Meta|Parsec|Basic' } | ForEach-Object { $_.Name })
-$hiber = Get-Item -LiteralPath "$env:SystemDrive\hiberfil.sys" -Force -ErrorAction SilentlyContinue
+$hiber = Get-Item -LiteralPath "$SysDrive\hiberfil.sys" -Force -ErrorAction SilentlyContinue
 $page = Get-CimInstance Win32_PageFileUsage -ErrorAction SilentlyContinue | Select-Object -First 1
-$plan = ((& "$env:SystemRoot\System32\powercfg.exe" /getactivescheme) -join ' ') -replace '^.*\(|\)\s*$', ''
+$plan = ((& "$WinDir\System32\powercfg.exe" /getactivescheme) -join ' ') -replace '^.*\(|\)\s*$', ''
 $def = $null
 try { $m = Get-MpComputerStatus -ErrorAction Stop; $def = @{ realtime = [bool]$m.RealTimeProtectionEnabled; signatures = $m.AntivirusSignatureLastUpdated.ToString('o') } } catch {}
 Out-Json @{

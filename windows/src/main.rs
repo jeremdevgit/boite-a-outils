@@ -258,7 +258,7 @@ fn auto_clean() -> i32 {
 /// Exécute schtasks.exe (système, jamais via le PATH) sans fenêtre.
 fn schtasks(args: &[String]) -> Result<String, String> {
     use std::os::windows::process::CommandExt;
-    let out = std::process::Command::new(win::system_tool("schtasks.exe"))
+    let out = crate::win::command(win::system_tool("schtasks.exe"))
         .args(args)
         .creation_flags(win::NO_WINDOW)
         .output()
@@ -407,14 +407,14 @@ fn main() {
         .expect("fenêtre");
     dark_title_bar(window.hwnd() as isize);
 
-    let webview_dir = match win::operation_data_dir() {
-        Ok(dir) => dir.join("WebView2-App"),
+    let webview_dir = match win::webview_data_dir("WebView2-App") {
+        Ok(dir) => dir,
         Err(e) => {
-            runtime::webview_failed(&e);
+            runtime::webview_failed(&e, None);
             return;
         }
     };
-    let mut ctx = wry::WebContext::new(Some(webview_dir));
+    let mut ctx = wry::WebContext::new(Some(webview_dir.clone()));
     let ipc_proxy = proxy.clone();
     let png = icon_png();
     let webview = WebViewBuilder::new_with_web_context(&mut ctx)
@@ -436,7 +436,7 @@ fn main() {
         .with_navigation_handler(|url| url.starts_with(APP_URL))
         .with_new_window_req_handler(|uri, _| {
             if uri.starts_with("https://") {
-                win::shell_open(&uri);
+                win::open_url(&uri);
             }
             wry::NewWindowResponse::Deny
         })
@@ -449,7 +449,7 @@ fn main() {
         .build(&window);
     let webview = match webview {
         Ok(w) => w,
-        Err(e) => return runtime::webview_failed(&e),
+        Err(e) => return runtime::webview_failed(&e, Some(&webview_dir)),
     };
 
     let mut shown = false;
@@ -600,7 +600,7 @@ fn run(cmd: &str, a: &Value, cancel: &AtomicBool, progress: &(dyn Fn(Value) + Sy
                 "uptime": win::uptime_secs(),
                 "computer": std::env::var("COMPUTERNAME").unwrap_or_default(),
                 "user": std::env::var("USERNAME").unwrap_or_default(),
-                "home": std::env::var("USERPROFILE").unwrap_or_default(),
+                "home": win::known_folder(&windows_sys::Win32::UI::Shell::FOLDERID_Profile).map(|p| p.to_string_lossy().into_owned()).unwrap_or_default(),
                 "userFolders": user_folders().iter().map(|p| p.to_string_lossy().to_string()).collect::<Vec<_>>(),
                 "dataDir": win::data_dir().to_string_lossy(),
             }))
@@ -746,14 +746,25 @@ fn run(cmd: &str, a: &Value, cancel: &AtomicBool, progress: &(dyn Fn(Value) + Sy
             // pages des Paramètres et consoles de Windows uniquement
             let t = a["target"].as_str().unwrap_or("");
             let allowed = ["mdsched.exe", "perfmon.exe", "taskschd.msc", "services.msc", "devmgmt.msc", "diskmgmt.msc", "cleanmgr.exe", "msconfig.exe", "rstrui.exe", "SystemPropertiesProtection.exe", "appwiz.cpl"];
-            if t.starts_with("ms-settings:") || allowed.contains(&t) {
-                win::shell_open(t);
+            if t.starts_with("ms-settings:") && !t.chars().any(|c| c.is_control() || c.is_whitespace() || c == '"') {
+                // protocole résolu par l'Explorateur de l'utilisateur, jamais par un ShellExecute élevé
+                // (HKCU\Software\Classes\ms-settings est modifiable par l'utilisateur)
+                if win::is_elevated() { win::open_as_user(t) } else { win::shell_open(t) }
                 Ok(Value::Null)
+            } else if allowed.contains(&t) {
+                // chemin complet dans System32 : ni App Paths ni PATH (modifiables par l'utilisateur)
+                let r = if t.ends_with(".msc") {
+                    crate::win::command(win::system_tool("mmc.exe")).arg(win::system_tool(t)).spawn()
+                } else if t.ends_with(".cpl") {
+                    crate::win::command(win::system_tool("control.exe")).arg(t).spawn()
+                } else {
+                    crate::win::command(win::system_tool(t)).spawn()
+                };
+                r.map(|_| Value::Null).map_err(|e| e.to_string())
             } else if t == "reliability" {
-                let _ = std::process::Command::new(win::system_tool("perfmon.exe")).arg("/rel").spawn();
+                let _ = crate::win::command(win::system_tool("perfmon.exe")).arg("/rel").spawn();
                 Ok(Value::Null)
-            } else if t.starts_with("https://") {
-                win::shell_open(t);
+            } else if t.starts_with("https://") && win::open_url(t) {
                 Ok(Value::Null)
             } else {
                 Err("cible non autorisée".into())
@@ -775,7 +786,7 @@ fn run(cmd: &str, a: &Value, cancel: &AtomicBool, progress: &(dyn Fn(Value) + Sy
             }
             use std::os::windows::process::CommandExt;
             let line = format!("\"\"{}\" install --id namazso.PawnIO -e --accept-package-agreements --accept-source-agreements & echo. & echo Relancez la Boite a outils une fois l'installation terminee. & pause\"", winget::exe()?.display());
-            std::process::Command::new(win::system_tool("cmd.exe")).raw_arg(format!("/C {line}")).spawn().map_err(|e| e.to_string())?;
+            crate::win::command(win::system_tool("cmd.exe")).raw_arg(format!("/C {line}")).spawn().map_err(|e| e.to_string())?;
             Ok(Value::Null)
         }
         "sensors.reset" => {
@@ -935,12 +946,14 @@ fn is_protected_path(p: &std::path::Path) -> bool {
     if s.len() <= 3 {
         return true; // racine d'un lecteur
     }
-    let env = |k: &str| std::env::var(k).unwrap_or_default().to_lowercase();
-    let exact = [env("SystemRoot"), env("ProgramFiles"), env("ProgramFiles(x86)"), env("ProgramData"), env("USERPROFILE"), env("APPDATA"), env("LOCALAPPDATA"), format!("{}\\users", env("SystemDrive"))];
+    // dossiers lus par l'API : %SystemRoot%, %ProgramFiles%… sont modifiables par l'utilisateur
+    use windows_sys::Win32::UI::Shell::*;
+    let low = |p: Option<PathBuf>| p.map(|p| p.to_string_lossy().to_lowercase().trim_end_matches('\\').to_string()).unwrap_or_default();
+    let win = low(Some(win::windows_dir()));
+    let exact = [win.clone(), low(win::known_folder(&FOLDERID_ProgramFiles)), low(win::known_folder(&FOLDERID_ProgramFilesX86)), low(win::known_folder(&FOLDERID_ProgramData)), low(win::known_folder(&FOLDERID_Profile)), low(win::known_folder(&FOLDERID_RoamingAppData)), low(win::known_folder(&FOLDERID_LocalAppData)), low(win::known_folder(&FOLDERID_UserProfiles)), format!("{}\\users", win::system_drive().to_lowercase())];
     if exact.iter().any(|e| !e.is_empty() && *e == s) {
         return true;
     }
-    let win = env("SystemRoot");
     !win.is_empty() && (s.starts_with(&format!("{win}\\system32")) || s.starts_with(&format!("{win}\\winsxs")) || s.starts_with(&format!("{win}\\syswow64")))
 }
 

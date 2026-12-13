@@ -1,7 +1,7 @@
 # Services : type de démarrage, état, éditeur, et relance automatique en cas
 # d'arrêt (actions de récupération « Redémarrer le service »).
 $root = 'HKLM:\SYSTEM\CurrentControlSet\Services'
-$win = $env:SystemRoot.ToLower()
+$win = $WinDir.ToLower()
 $list = New-Object System.Collections.ArrayList
 $companies = @{}
 foreach ($s in Get-CimInstance Win32_Service) {

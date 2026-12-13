@@ -17,7 +17,11 @@ pub mod blobs {
 }
 
 fn dll_path() -> std::path::PathBuf {
-    std::env::var_os("ProgramFiles").map(std::path::PathBuf::from).unwrap_or_else(|| r"C:\Program Files".into()).join("PawnIO").join("PawnIOLib.dll")
+    // DLL chargée par un processus élevé : jamais %ProgramFiles% (modifiable par l'utilisateur)
+    crate::win::known_folder(&windows_sys::Win32::UI::Shell::FOLDERID_ProgramFiles)
+        .unwrap_or_else(|| r"\\?\invalid-program-files".into())
+        .join("PawnIO")
+        .join("PawnIOLib.dll")
 }
 
 pub fn installed() -> bool {

@@ -3,6 +3,24 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const A = require(path.join(__dirname, '..', 'ui', 'pure.js'));
 
+// Démarrage de l'interface après le chargement de tous les scripts (accueil : diskHistory vient de histo.js)
+{
+  const appSrc = require('node:fs').readFileSync(path.join(__dirname, '..', 'ui', 'app.js'), 'utf8');
+  assert.ok(/document\.addEventListener\('DOMContentLoaded', boot\);\s*$/.test(appSrc), 'boot() après DOMContentLoaded');
+  assert.ok(!/^boot\(\);/m.test(appSrc), 'pas d\'appel direct de boot()');
+}
+
+// Cache du tableau de bord (dossier modifiable par l'utilisateur) : rien de piégé n'en sort
+{
+  const evil = { at: 5, recos: [{ level: 'bad);background:url(x)"><img src=x onerror=alert(1)>', title: 't', text: 7, view: '"><img src=x>', btn: 'b' }, null, 'x'] };
+  const d = A.dashCache(evil);
+  assert.deepEqual(d, { at: 5, recos: [{ level: 'info', title: 't', text: '', btn: 'b', view: null }] });
+  assert.equal(A.dashCache({ recos: 'x', at: 1 }), null);
+  assert.equal(A.dashCache({ recos: [], at: 'x' }), null);
+  assert.equal(A.dashCache(null), null);
+  assert.deepEqual(A.dashCache({ at: 1, recos: [{ level: 'warn', title: 'a', text: 'b', view: 'large', btn: 'c' }] }).recos[0].view, 'large');
+}
+
 // Wi-Fi : sorties localisées, sans adaptateur, déconnecté
 const fr = `
 Il y a 1 interface sur le système :
@@ -120,6 +138,7 @@ console.log('ameliorations.cjs : OK');
   const ALLOWED = [
     ['win.rs', 'pub fn data_dir'],
     ['win.rs', 'return Ok(data_dir())'],                      // non élevé : même dossier
+    ['win.rs', 'WebViewBrowser::Limited => Ok(data_dir().join(name))'], // WebView2 non élevé : même dossier
     ['install.rs', 'let data = crate::win::data_dir();'],     // désinstallation : suppression de nos données
     ['main.rs', 'win::data_dir().join("nettoyage-auto.log")'], // lecture d'affichage sous jeton utilisateur
     ['main.rs', '"dataDir": win::data_dir()'],                 // chemin affiché
@@ -140,10 +159,99 @@ console.log('ameliorations.cjs : OK');
   const dd = src('win.rs').split('pub fn data_dir')[1].split('pub fn operation_data_dir')[0];
   assert.ok(/is_elevated\(\)[\s\S]*as_standard_user[\s\S]*else[\s\S]*create_dir_all/.test(dd));
   assert.ok(!/^    let _ = std::fs::create_dir_all\(&d\);/m.test(dd));
+  // WebView2 sous jeton scindé : le dossier de l'utilisateur de l'Explorateur n'est créé que sous le
+  // jeton de l'Explorateur (prepare_user_dir + as_token), jamais avec les droits administrateur
+  const wvFor = src('win.rs').split('pub fn webview_data_dir_for')[1].split('pub fn prepare_user_dir')[0];
+  assert.ok(!/std::fs::|create_dir|File::/.test(wvFor), 'webview_data_dir_for : aucun accès disque');
+  const wvDir = src('win.rs').split('pub fn webview_data_dir(')[1].split('pub fn webview_browser')[0];
+  assert.ok(/prepare_user_dir\(&dir, \|op\| as_token\(token\.0, op\)\)/.test(wvDir) && !/std::fs::/.test(wvDir), 'création sous le jeton de l\'Explorateur');
   assert.ok(!/(?<![A-Za-z_])data_dir\(\)|legacy|read_capped/.test(src('journal.rs')), 'journal.rs ne lit jamais %LOCALAPPDATA% en mode élevé');
   // et ces fichiers-là passent bien par le dossier d'opération
   const must = { 'disk_history_store.rs': 'operation_data_dir', 'usb.rs': 'operation_data_dir', 'main.rs': 'plan_config_path' };
   for (const [f, frag] of Object.entries(must)) assert.ok(src(f).includes(frag), f);
   assert.ok(/fn plan_config_path\(\) -> Result<PathBuf, String> \{\s*win::operation_data_dir\(\)/.test(src('main.rs')));
   assert.ok(/fn auto_log_path\(\) -> Result<PathBuf, String> \{\s*win::operation_data_dir\(\)/.test(src('main.rs')));
+  // Aucun chemin exécuté, chargé, écrit ou vérifié ne vient d'une variable d'environnement (SystemRoot,
+  // windir, ProgramFiles, TEMP, LOCALAPPDATA, PATH… : modifiables par l'utilisateur, HKCU\Environment,
+  // et héritées par le processus élevé). Dossiers lus par l'API : win::windows_dir, system_tool, known_folder.
+  const ENV_OK = [
+    ['runtime.rs', 'BAO_FAKE_NO_WV2'], ['win.rs', 'BAO_TEST'], ['main.rs', 'BAO_TEST'], ['main.rs', 'BAO_SHOW_AT'], ['disktree.rs', 'BAO_MFT_DIR'], // crochets de test
+    ['backup.rs', 'std::env::var("COMPUTERNAME")'],
+    ['win.rs', 'std::env::var_os(k).filter'],               // noms USERNAME/USERDOMAIN/COMPUTERNAME transmis aux enfants, sans séparateur de chemin          // nom affiché, nettoyé par component()
+    ['main.rs', '"computer": std::env::var("COMPUTERNAME")'], ['main.rs', '"user": std::env::var("USERNAME")'], // affichage
+    ['benchmark_file.rs', 'bao-bench-test-'], ['search.rs', 'bao-search-test-'], ['search.rs', 'bao-search-rank-'], // tests unitaires
+  ];
+  const envUse = /std::env::(var|var_os|vars_os|temp_dir)\b|GetEnvironmentVariable|ExpandEnvironmentStrings|GetTempPath/;
+  for (const f of fs.readdirSync(srcDir).filter(n => n.endsWith('.rs'))) {
+    src(f).split('\n').forEach((l, i) => {
+      if (l.trim().startsWith('//') || !envUse.test(l)) return;
+      assert.ok(ENV_OK.some(([file, frag]) => file === f && l.includes(frag)), `${f}:${i + 1} chemin tiré de l'environnement : ${l.trim()}`);
+    });
+  }
+  for (const f of ['open_as_user', 'reveal']) {
+    const body = src('win.rs').split(`pub fn ${f}(`)[1].split(/\r?\n\}\r?\n/)[0];
+    assert.ok(body.includes('windows_dir().join("explorer.exe")'), `${f} : explorer.exe dans le dossier de Windows`);
+  }
+  assert.ok(/GetSystemWindowsDirectoryW/.test(src('win.rs').split('pub fn windows_dir()')[1].split(/\r?\n\}\r?\n/)[0]));
+  // Tout programme lancé passe par win::command : en mode élevé, environnement vidé puis reconstruit
+  // par l'API (SystemRoot, TEMP, PATH… ne viennent jamais de l'utilisateur). Exceptions : la
+  // fonction elle-même, les tests d'install_security, et CreateProcessAsUserW sous jeton utilisateur.
+  const SPAWN_OK = [['win.rs', 'let mut c = std::process::Command::new(exe);'], ['install_security.rs', 'assert!(std::process::Command::new(command)']];
+  for (const f of fs.readdirSync(srcDir).filter(n => n.endsWith('.rs'))) {
+    src(f).split('\n').forEach((l, i) => {
+      if (l.trim().startsWith('//') || l.trim().startsWith('///')) return;
+      if (/Command::new\(/.test(l)) assert.ok(SPAWN_OK.some(([file, frag]) => file === f && l.includes(frag)), `${f}:${i + 1} processus lancé hors de win::command : ${l.trim()}`);
+      if (/CreateProcess\w*\(/.test(l)) assert.ok(f === 'user_context.rs' && /CreateProcessAsUserW\(/.test(l), `${f}:${i + 1} CreateProcess hors user_context`);
+      if (/ShellExecute(Ex)?W\(/.test(l)) assert.ok(f === 'win.rs', `${f}:${i + 1} ShellExecute hors win.rs`);
+    });
+  }
+  const cmdBody = src('win.rs').split('pub fn command(')[1].split(/\r?\n\}\r?\n/)[0];
+  assert.ok(/if is_elevated\(\) \{\s*c\.env_clear\(\)\.envs\(elevated_env\(\)/.test(cmdBody), 'win::command vide l\'environnement en mode élevé');
+  const envBody = src('win.rs').split('pub fn elevated_env()')[1].split(/\r?\n\}\r?\n/)[0];
+  for (const k of ['SystemRoot', 'windir', 'SystemDrive', 'ComSpec', 'PATH', 'PSModulePath', 'TEMP', 'TMP', 'ProgramFiles', 'ProgramData', 'APPDATA', 'LOCALAPPDATA', 'USERPROFILE', 'PUBLIC'])
+    assert.ok(envBody.includes(`put("${k}"`), `elevated_env : ${k}`);
+  assert.ok(!/std::env::(var|var_os)\("(?!USERNAME|USERDOMAIN|COMPUTERNAME)/.test(envBody), 'elevated_env : aucun chemin hérité');
+  // scripts : dossier de Windows par [Environment]::GetFolderPath('Windows') (prélude), jamais $env:SystemRoot
+  assert.ok(src('ps.rs').includes("$WinDir=[Environment]::GetFolderPath('Windows')"));
+  const psDir = path.join(__dirname, '..', 'ps');
+  for (const f of fs.readdirSync(psDir).filter(n => n.endsWith('.ps1'))) {
+    const t = fs.readFileSync(path.join(psDir, f), 'utf8');
+    assert.ok(!/\$env:(SystemRoot|windir|SystemDrive)\b|\$\{env:(SystemRoot|windir|SystemDrive)\}/i.test(t), `${f} : $env:SystemRoot/windir/SystemDrive`);
+  }
+  // Enfants sous jeton utilisateur : environnement de l'utilisateur (CreateEnvironmentBlock), jamais
+  // celui du processus élevé (TEMP du magasin privé) ; relance de l'application avec le TEMP utilisateur
+  assert.ok(/let mut environment = user_environment\(token\.as_raw_handle\(\)\);/.test(src('user_context.rs')));
+  assert.ok(/CreateEnvironmentBlock\(&mut block, token, 0\)/.test(src('user_context.rs')) && /DestroyEnvironmentBlock\(block\)/.test(src('user_context.rs')));
+  const asUser = src('win.rs').split('pub fn open_as_user_args(')[1].split(/\r?\n\}\r?\n/)[0];
+  // runas.exe tourne élevé : environnement reconstruit, seul TEMP/TMP pointe chez l'utilisateur ;
+  // l'environnement de l'utilisateur (CreateEnvironmentBlock) ne sert qu'à CreateProcessAsUserW
+  assert.ok(/let mut runas = command\(system_tool\("runas\.exe"\)\);\s*if let Some\(t\) = user_temp\(\) \{\s*runas\.env\("TEMP", &t\)\.env\("TMP", &t\);/.test(asUser), 'runas /trustlevel : elevated_env + TEMP utilisateur');
+  assert.ok(!/env_clear|user_environment/.test(asUser), 'runas élevé sans environnement utilisateur');
+  for (const f of fs.readdirSync(srcDir).filter(n => n.endsWith('.rs'))) {
+    const t = src(f);
+    assert.ok(!/standard_user_environment/.test(t), `${f} : standard_user_environment supprimé`);
+    if (f !== 'user_context.rs') assert.ok(!/user_environment\(/.test(t), `${f} : environnement utilisateur hors de CreateProcessAsUserW`);
+  }
+  assert.equal((src('user_context.rs').match(/(?<!fn )user_environment\(/g) || []).length, 1, 'user_environment n\'alimente que CreateProcessAsUserW');
+  assert.equal((src('setup.rs').match(/app_command\(&dir\)\.spawn\(\)/g) || []).length, 2, 'setup.rs : relance par app_command');
+  assert.ok(/c\.env\("TEMP", &t\)\.env\("TMP", &t\)/.test(src('setup.rs').split('fn app_command')[1]));
+  // Scripts : jamais d'ouverture d'URI ou de document par le shell (Start-Process, Invoke-Item, ii,
+  // start, Process.Start) : ShellExecute élevé d'une association HKCU modifiable. Exécutables à
+  // chemin complet seulement (liste blanche).
+  const START_OK = [
+    ['programs.ps1', 'Start-Process -FilePath "$WinDir\\System32\\cmd.exe"'],
+    ['repair.ps1', 'Start-Process "$WinDir\\System32\\wsreset.exe"'],
+    ['webview2.ps1', 'Start-Process -FilePath $f -ArgumentList'],
+  ];
+  for (const f of fs.readdirSync(psDir).filter(n => n.endsWith('.ps1'))) {
+    fs.readFileSync(path.join(psDir, f), 'utf8').split(/\r?\n/).forEach((l, i) => {
+      const code = l.replace(/#.*$/, '');
+      if (/Start-Process/i.test(code)) assert.ok(START_OK.some(([file, frag]) => file === f && code.includes(frag)), `${f}:${i + 1} Start-Process hors liste blanche`);
+      const bare = code.replace(/'[^']*'/g, "''");
+      assert.ok(!/Invoke-Item|(?<![\w.$-])(ii|start)\s+(?![=\s])/i.test(bare) && !/Diagnostics\.Process\]::Start|ShellExecute/i.test(code), `${f}:${i + 1} ouverture par le shell`);
+    });
+  }
+  assert.ok(/fn store_uri_ok/.test(src('ps.rs')) && /o\.remove\("__open"\)/.test(src('ps.rs')));
+  // aucun « %VAR% » développé par l'environnement dans le nettoyage : liste fermée de dossiers connus
+  assert.ok(/let val = known_var\(&after\[\.\.j\]\)\?;/.test(src('clean.rs')));
 }

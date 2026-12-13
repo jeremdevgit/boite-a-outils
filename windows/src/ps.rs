@@ -6,7 +6,7 @@ use crate::win::{system_tool, NO_WINDOW};
 use serde_json::Value;
 use std::io::Read;
 use std::os::windows::process::CommandExt;
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Stdio};
 use std::time::{Duration, Instant};
 
 /// Scripts intégrés : jamais lus depuis le disque (personne ne peut les
@@ -50,6 +50,7 @@ pub fn script(name: &str) -> Option<&'static str> {
 const PRELUDE: &str = r#"$ErrorActionPreference='Stop';$ProgressPreference='SilentlyContinue';$WarningPreference='SilentlyContinue'
 [Console]::OutputEncoding=[Text.UTF8Encoding]::new($false)
 $A=if($env:BAO_ARGS){$env:BAO_ARGS|ConvertFrom-Json}else{[pscustomobject]@{}}
+$WinDir=[Environment]::GetFolderPath('Windows');$SysDrive=$WinDir.Substring(0,2)
 function Out-Json($o){[Console]::Out.WriteLine(($o|ConvertTo-Json -Depth 6 -Compress))}
 try {
 "#;
@@ -128,7 +129,7 @@ fn wait_limited(child: &mut Child, limit: Duration) -> Option<Output> {
         match child.try_wait() {
             Ok(Some(_)) | Err(_) => break,
             Ok(None) if start.elapsed() > limit => {
-                let _ = Command::new(system_tool("taskkill.exe"))
+                let _ = crate::win::command(system_tool("taskkill.exe"))
                     .args(["/PID", &child.id().to_string(), "/T", "/F"])
                     .creation_flags(NO_WINDOW)
                     .status();
@@ -210,7 +211,7 @@ pub fn run(name: &str, args: &Value) -> Result<Value, String> {
             stderr: result.stderr,
         }
     } else {
-        let mut child = Command::new(&ps)
+        let mut child = crate::win::command(&ps)
             .args(arguments)
             .envs(env)
             .creation_flags(NO_WINDOW)
@@ -243,6 +244,25 @@ pub fn run(name: &str, args: &Value) -> Result<Value, String> {
     if let Some(e) = v.get("__error").and_then(|e| e.as_str()) {
         return Err(e.to_string());
     }
+    // adresses à ouvrir (application ou page du Microsoft Store) : un script élevé n'appelle jamais
+    // Start-Process sur une URI (ShellExecute élevé, association HKCU modifiable par l'utilisateur) ;
+    // validées strictement ici, puis ouvertes par l'Explorateur de l'utilisateur
+    if let Some(list) = v.as_object_mut().and_then(|o| o.remove("__open")) {
+        let list: Vec<String> = list.as_array().into_iter().flatten().filter_map(|u| u.as_str().map(str::to_string)).collect();
+        if list.iter().any(|u| !store_uri_ok(u)) {
+            return Err(format!("{name} : adresse refusée"));
+        }
+        for u in &list {
+            if crate::win::is_elevated() {
+                crate::win::open_as_user(u)
+            } else {
+                crate::win::shell_open(u)
+            }
+        }
+    }
+    if let Some(e) = v.get("__fail").and_then(|e| e.as_str()) {
+        return Err(e.to_string());
+    }
     // A lower-authority reply is display data, never a source of elevated undo.
     if user_operation {
         if let Some(object) = v.as_object_mut() {
@@ -252,9 +272,48 @@ pub fn run(name: &str, args: &Value) -> Result<Value, String> {
     Ok(v)
 }
 
+/// `shell:AppsFolder\<PFN>!<AppId>` ou `ms-windows-store://pdp/?PFN=<PFN>`, rien d'autre.
+pub fn store_uri_ok(u: &str) -> bool {
+    fn pfn(s: &str) -> bool {
+        let Some((name, id)) = s.rsplit_once('_') else { return false };
+        (3..=50).contains(&name.len())
+            && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-')
+            && id.len() == 13
+            && id.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
+    }
+    if let Some(rest) = u.strip_prefix("shell:AppsFolder\\") {
+        let Some((family, app)) = rest.split_once('!') else { return false };
+        return pfn(family)
+            && (1..=64).contains(&app.len())
+            && app.starts_with(|c: char| c.is_ascii_alphabetic())
+            && app.chars().all(|c| c.is_ascii_alphanumeric() || c == '.')
+            && !app.contains("..")
+            && !app.ends_with('.');
+    }
+    u.strip_prefix("ms-windows-store://pdp/?PFN=").is_some_and(pfn)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn store_addresses_are_strictly_validated() {
+        assert!(store_uri_ok("shell:AppsFolder\\Microsoft.WindowsCalculator_8wekyb3d8bbwe!App"));
+        assert!(store_uri_ok("ms-windows-store://pdp/?PFN=Microsoft.WindowsCalculator_8wekyb3d8bbwe"));
+        for bad in [
+            "shell:AppsFolder\\Microsoft.WindowsCalculator_8wekyb3d8bbwe!App\" x",
+            "shell:AppsFolder\\..\\..\\cmd_8wekyb3d8bbwe!App",
+            "shell:AppsFolder\\Calc_8wekyb3d8bbwe!App&calc",
+            "shell:AppsFolder\\Calc_8WEKYB3D8BBWE!App",
+            "shell:AppsFolder\\Calc_8wekyb3d8bbwe",
+            "ms-windows-store://pdp/?PFN=Calc_8wekyb3d8bbwe&cid=x",
+            "file:///C:/Windows/System32/calc.exe",
+            "https://example.com",
+            "ms-windows-store://pdp/?PFN=",
+        ] {
+            assert!(!store_uri_ok(bad), "{bad}");
+        }
+    }
     #[test]
     fn user_owned_operations_run_without_admin_authority() {
         assert!(is_user_scoped_operation(
@@ -362,7 +421,7 @@ pub fn tool(
         system_tool(exe).display(),
         args.join(" ")
     );
-    let mut child = Command::new(cmd)
+    let mut child = crate::win::command(cmd)
         .raw_arg(format!("/d /s /c \"{line}\""))
         .creation_flags(NO_WINDOW)
         .stdin(Stdio::null())

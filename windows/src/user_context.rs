@@ -272,6 +272,52 @@ pub struct Output {
     pub stdout: Vec<u8>,
     pub stderr: Vec<u8>,
 }
+/// Environnement propre à l'utilisateur du jeton (variables système et HKCU\Environment,
+/// TEMP de son profil), lu par CreateEnvironmentBlock(jeton, FALSE) : rien n'est hérité du
+/// processus élevé. Repli si l'API échoue : environnement reconstruit (win::elevated_env)
+/// avec TEMP/TMP = LocalAppData\Temp de l'utilisateur.
+fn user_environment(token: HANDLE) -> Vec<(std::ffi::OsString, std::ffi::OsString)> {
+    use std::os::windows::ffi::OsStringExt;
+    use windows_sys::Win32::System::Environment::{CreateEnvironmentBlock, DestroyEnvironmentBlock};
+    let mut block: *mut core::ffi::c_void = std::ptr::null_mut();
+    if unsafe { CreateEnvironmentBlock(&mut block, token, 0) } != 0 && !block.is_null() {
+        let mut out = Vec::new();
+        let mut p = block as *const u16;
+        loop {
+            let mut n = 0;
+            while unsafe { *p.add(n) } != 0 {
+                n += 1;
+            }
+            if n == 0 {
+                break;
+            }
+            let entry = unsafe { std::slice::from_raw_parts(p, n) };
+            // les entrées « =C:=C:\… » (dossier courant par lecteur) commencent par '='
+            if let Some(eq) = entry.iter().skip(1).position(|&c| c == b'=' as u16).map(|i| i + 1) {
+                out.push((
+                    std::ffi::OsString::from_wide(&entry[..eq]),
+                    std::ffi::OsString::from_wide(&entry[eq + 1..]),
+                ));
+            }
+            p = unsafe { p.add(n + 1) };
+        }
+        unsafe { DestroyEnvironmentBlock(block) };
+        if !out.is_empty() {
+            return out;
+        }
+    }
+    let mut env: Vec<_> = crate::win::elevated_env()
+        .iter()
+        .filter(|(k, _)| !k.eq_ignore_ascii_case("TEMP") && !k.eq_ignore_ascii_case("TMP"))
+        .map(|(k, v)| (std::ffi::OsString::from(k), v.clone()))
+        .collect();
+    if let Some(t) = crate::win::user_temp() {
+        env.push(("TEMP".into(), t.clone().into_os_string()));
+        env.push(("TMP".into(), t.into_os_string()));
+    }
+    env
+}
+
 /// Spawn with an explicit restricted primary token; thread impersonation alone
 /// does not lower a CreateProcess child's primary token.
 pub fn output(
@@ -360,7 +406,9 @@ pub fn output(
         command.push_str(&quote(arg)?);
     }
     let mut command = wide(std::ffi::OsStr::new(&command));
-    let mut environment: Vec<_> = std::env::vars_os().collect();
+    // environnement de l'utilisateur (CreateEnvironmentBlock), jamais celui du processus élevé
+    // (TEMP dans le magasin privé, où un jeton sans droits ne peut pas écrire)
+    let mut environment = user_environment(token.as_raw_handle());
     for (key, value) in env {
         environment.retain(|(k, _)| !k.to_string_lossy().eq_ignore_ascii_case(key));
         environment.push((

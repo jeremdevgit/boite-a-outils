@@ -42,9 +42,8 @@ impl Default for Options {
 }
 
 fn program_files() -> PathBuf {
-    std::env::var_os("ProgramW6432")
-        .or_else(|| std::env::var_os("ProgramFiles"))
-        .map(PathBuf::from)
+    // API plutôt que %ProgramFiles% (modifiable par l'utilisateur) ; processus 64 bits
+    crate::win::known_folder(&windows_sys::Win32::UI::Shell::FOLDERID_ProgramFiles)
         .unwrap_or_else(|| "C:\\Program Files".into())
 }
 
@@ -168,13 +167,11 @@ pub fn normalize_dir(input: &str) -> Result<PathBuf, String> {
     if s.contains(['<', '>', '"', '|', '?', '*']) || s[2..].contains(':') {
         return Err("Le chemin contient des caractères interdits.".into());
     }
-    let windir = std::env::var_os("SystemRoot")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| "C:\\Windows".into());
+    let windir = crate::win::windows_dir();
     if eq_path(&p, &windir) || under(&p, &windir) {
         return Err("Impossible d'installer dans le dossier de Windows.".into());
     }
-    if let Some(profile) = std::env::var_os("USERPROFILE").map(PathBuf::from) {
+    if let Some(profile) = crate::win::known_folder(&windows_sys::Win32::UI::Shell::FOLDERID_Profile) {
         if eq_path(&p, &profile) || under(&p, &profile) {
             return Err("Choisissez un dossier hors de votre profil (Program Files par exemple) : la Boîte à outils fonctionne en administrateur et son dossier doit être protégé.".into());
         }
@@ -577,7 +574,7 @@ pub fn repair(step: &dyn Fn(&str)) -> Result<Vec<String>, String> {
 
 /// Retire la tâche planifiée du nettoyage automatique ; sans erreur si elle n'existe pas.
 fn remove_auto_clean_task() {
-    let _ = std::process::Command::new(system_tool("schtasks.exe"))
+    let _ = crate::win::command(system_tool("schtasks.exe"))
         .args(crate::planner::delete_args())
         .creation_flags(NO_WINDOW)
         .output();
@@ -645,7 +642,7 @@ pub fn finish_uninstall() {
         maint.display(),
         dir.display()
     );
-    let _ = std::process::Command::new(system_tool("cmd.exe"))
+    let _ = crate::win::command(system_tool("cmd.exe"))
         .raw_arg(format!("/C \"{script}\""))
         .current_dir(system_tool(""))
         // CREATE_NO_WINDOW seul : avec DETACHED_PROCESS il est ignoré et `ping` ouvre une console

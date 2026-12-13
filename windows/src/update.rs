@@ -253,7 +253,7 @@ pub fn install(cancel: &AtomicBool, progress: &dyn Fn(Value)) -> Result<Value, S
     }
     {
         use std::os::windows::process::CommandExt;
-        std::process::Command::new(&exe)
+        crate::win::command(&exe)
             .args(["/S", "--relance"])
             .creation_flags(crate::win::NO_WINDOW)
             .spawn()

@@ -8,7 +8,7 @@ use serde_json::{json, Value};
 use std::io::Read;
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
@@ -43,7 +43,7 @@ pub fn exe() -> Result<PathBuf, String> {
 
 pub fn available() -> bool {
     exe().ok().is_some_and(|path| {
-        Command::new(path)
+        crate::win::command(path)
             .arg("--version")
             .creation_flags(NO_WINDOW)
             .stdin(Stdio::null())
@@ -63,7 +63,7 @@ pub fn valid_id(id: &str) -> bool {
 }
 
 pub fn list() -> Result<Value, String> {
-    let o = Command::new(exe()?)
+    let o = crate::win::command(exe()?)
         .args(["list"])
         .args(ACCEPT)
         .creation_flags(NO_WINDOW)
@@ -75,7 +75,7 @@ pub fn list() -> Result<Value, String> {
 
 /// Exécute winget, transmet la dernière ligne lisible, s'arrête sur annulation.
 fn stream(args: &[&str], cancel: &AtomicBool, progress: &dyn Fn(&str)) -> Result<i32, String> {
-    let mut child = Command::new(exe()?)
+    let mut child = crate::win::command(exe()?)
         .args(args)
         .args(ACCEPT)
         .creation_flags(NO_WINDOW)
@@ -172,7 +172,7 @@ pub fn upgrade_all(cancel: &AtomicBool, progress: &dyn Fn(&str)) -> Result<Value
 
 /// Version de winget (« v1.9.25200 »), si présent.
 pub fn version() -> Option<String> {
-    let o = Command::new(exe().ok()?)
+    let o = crate::win::command(exe().ok()?)
         .arg("--version")
         .creation_flags(NO_WINDOW)
         .stdin(Stdio::null())
@@ -187,7 +187,7 @@ pub fn upgrades() -> Result<Value, String> {
     if !version_ok(&v) {
         return Err("winget trop ancien : mettez à jour « Programme d'installation d'application » depuis le Microsoft Store".into());
     }
-    let o = Command::new(exe()?)
+    let o = crate::win::command(exe()?)
         .arg("upgrade")
         .args(ACCEPT)
         .creation_flags(NO_WINDOW)
@@ -240,7 +240,7 @@ pub fn export(file: &Path) -> bool {
     let Ok(path) = exe() else {
         return false;
     };
-    Command::new(path)
+    crate::win::command(path)
         .args(["export", "-o"])
         .arg(file)
         .args(ACCEPT)

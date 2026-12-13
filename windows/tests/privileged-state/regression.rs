@@ -110,7 +110,7 @@ fn cleanup_rejects_root_and_ancestor_junctions_and_preserves_controls() {
     std::fs::create_dir(&target).unwrap();
     let witness = target.join("witness.txt");
     std::fs::write(&witness, b"keep").unwrap();
-    let user = std::env::temp_dir().join(unique());
+    let user = win::user_temp().expect("LocalAppData\\Temp").join(unique());
     std::fs::create_dir(&user).unwrap();
     let link = user.join("junction");
     let script=format!("$ErrorActionPreference='Stop';New-Item -ItemType Junction -Path '{}' -Target '{}'|Out-Null",literal(&link),literal(&target));
@@ -149,7 +149,7 @@ fn individual_cleanup_file_rejects_reparse_parent_and_deletes_user_file_safely()
     install_security::prepare(&protected).unwrap();
     let target = protected.join("witness.tmp");
     std::fs::write(&target, b"keep").unwrap();
-    let user = std::env::temp_dir().join(unique());
+    let user = win::user_temp().expect("LocalAppData\\Temp").join(unique());
     std::fs::create_dir(&user).unwrap();
     let link = user.join("junction");
     let script = format!(
@@ -209,7 +209,8 @@ fn trusted_journal_round_trip_and_unsigned_tool_rejected() {
 #[test]
 fn hkcu_uninstaller_runs_without_administrative_authority() {
     let id = unique();
-    let folder = std::env::temp_dir().join(&id);
+    // dossier temporaire du compte lu par l'API (pas %TEMP%), sous un nom généré par le test
+    let folder = win::user_temp().expect("LocalAppData\\Temp").join(&id);
     std::fs::create_dir(&folder).unwrap();
     let marker = folder.join("token.txt");
     let sub = format!(r"Software\Microsoft\Windows\CurrentVersion\Uninstall\{id}");
@@ -381,4 +382,158 @@ mod update_store_tests {
         std::fs::remove_dir_all(root).unwrap();
         std::fs::remove_dir_all(user).unwrap();
     }
+}
+/// Sous l'UAC (jeton scindé), WebView2 relance son navigateur sans les droits
+/// administrateur (intégrité moyenne, Administrateurs en refus seul). Le dossier
+/// de données de l'interface doit donc être inscriptible par ce jeton filtré, et
+/// le magasin privé, lui, doit rester fermé à ce même jeton.
+#[test]
+fn webview_data_folder_is_writable_by_the_deelevated_browser_only_outside_the_private_store() {
+    std::env::set_var("BAO_TEST", "1");
+    let private = win::operation_data_dir().unwrap();
+    // cause du signalement « ne peut pas lire ni écrire dans son répertoire de données » :
+    // l'ancien emplacement (magasin privé) est refusé au jeton du navigateur dé-élevé
+    let old = private.join("WebView2-App").join("EBWebView");
+    let refused = user_context::as_standard_user(|| std::fs::create_dir_all(&old)).unwrap();
+    assert_eq!(refused.unwrap_err().kind(), std::io::ErrorKind::PermissionDenied);
+    assert!(install_security::trusted(&private));
+
+    // UAC (jeton scindé) : dossier local de l'utilisateur de l'Explorateur, hors du magasin privé,
+    // créé sous un jeton sans droits ; une jonction à sa place est refusée
+    // dossier local donné par le jeton de l'Explorateur (pas par une variable d'environnement)
+    let shell = win::shell_token().expect("Explorateur de la session");
+    let local = win::shell_local_appdata(shell.0).expect("LocalAppData de l'Explorateur");
+    let name = format!("WebView2-{}", unique());
+    let browser = win::WebViewBrowser::Deelevated(local.clone());
+    let dir = win::webview_data_dir_for(&name, &browser).unwrap();
+    assert!(!dir.starts_with(&private), "{}", dir.display());
+    assert!(dir.starts_with(&local));
+    win::prepare_user_dir(&dir, |op| user_context::as_standard_user(op)).unwrap();
+    let probe = dir.join("EBWebView").join("Local State");
+    user_context::as_standard_user(|| {
+        std::fs::create_dir_all(probe.parent().unwrap())?;
+        std::fs::write(&probe, b"{}")?;
+        std::fs::read(&probe)
+    })
+    .unwrap()
+    .unwrap();
+    std::fs::remove_dir_all(&dir).unwrap();
+    let target = local.join(format!("cible-{}", unique()));
+    std::fs::create_dir(&target).unwrap();
+    let ps = win::system_tool(r"WindowsPowerShell\v1.0\powershell.exe");
+    assert!(std::process::Command::new(ps)
+        .args(["-NoProfile", "-NonInteractive", "-Command"])
+        .arg(format!("New-Item -ItemType Junction -Path '{}' -Target '{}' | Out-Null", literal(&dir), literal(&target)))
+        .status()
+        .unwrap()
+        .success());
+    assert!(win::prepare_user_dir(&dir, |op| user_context::as_standard_user(op)).is_err());
+    std::fs::remove_dir(&dir).unwrap();
+    std::fs::remove_dir(&target).unwrap();
+
+    // Explorateur élevé (serveur de CI : compte Administrateur intégré, sans jeton scindé) :
+    // le navigateur garde les droits, le dossier reste dans le magasin privé
+    assert_eq!(win::token_elevated(shell.0), Some(true));
+    assert_eq!(Some(local.as_os_str()), std::env::var_os("LOCALAPPDATA").as_deref());
+    assert!(matches!(win::webview_browser().unwrap(), win::WebViewBrowser::Elevated));
+    assert_eq!(win::webview_data_dir_for(&name, &win::WebViewBrowser::Elevated).unwrap(), private.join(&name));
+    // mode limité : dossier de données de l'utilisateur, comme avant
+    assert_eq!(win::webview_data_dir_for(&name, &win::WebViewBrowser::Limited).unwrap(), win::data_dir().join(&name));
+}
+
+#[test]
+fn elevated_children_never_inherit_the_user_environment() {
+    // la CI tourne en administrateur : win::command vide l'environnement hérité
+    assert!(win::is_elevated());
+    std::env::set_var("BAO_POISON_ENV", r"C:\piege");
+    let out = win::command(win::system_tool("cmd.exe"))
+        .args(["/d", "/c", "set"])
+        .output()
+        .unwrap();
+    let text = String::from_utf8_lossy(&out.stdout).to_lowercase();
+    let get = |k: &str| {
+        text.lines()
+            .find_map(|l| l.strip_prefix(&format!("{}=", k.to_lowercase())).map(str::to_string))
+    };
+    assert!(!text.contains("bao_poison_env"), "{text}");
+    let win_dir = win::windows_dir().to_string_lossy().to_lowercase();
+    assert_eq!(get("SystemRoot").as_deref(), Some(win_dir.as_str()));
+    assert_eq!(get("windir").as_deref(), Some(win_dir.as_str()));
+    assert_eq!(get("ComSpec").as_deref(), Some(format!(r"{win_dir}\system32\cmd.exe").as_str()));
+    // dossier temporaire dans le magasin privé (fermé aux comptes sans droits)
+    let private = win::operation_data_dir().unwrap();
+    let temp = PathBuf::from(get("TEMP").unwrap());
+    assert_eq!(temp, PathBuf::from(private.join("Temp").to_string_lossy().to_lowercase()));
+    assert!(install_security::trusted(&private.join("Temp")));
+    assert_eq!(get("TMP"), get("TEMP"));
+    for k in ["PATH", "PSModulePath", "LOCALAPPDATA", "USERPROFILE", "ProgramFiles", "ProgramData", "APPDATA"] {
+        assert!(get(k).is_some_and(|v| !v.is_empty()), "{k} absent : {text}");
+    }
+    assert!(!get("PATH").unwrap().contains("users"), "PATH limité aux dossiers de Windows");
+    // PowerShell fonctionne avec cet environnement (modules système chargés)
+    let out = win::command(win::system_tool(r"WindowsPowerShell\v1.0\powershell.exe"))
+        .args(["-NoProfile", "-NonInteractive", "-Command", "(Get-Item Env:SystemRoot).Value; (Get-CimInstance Win32_OperatingSystem).Caption; [Environment]::GetFolderPath('Windows')"])
+        .output()
+        .unwrap();
+    let ps = String::from_utf8_lossy(&out.stdout).to_lowercase();
+    assert!(out.status.success(), "{ps} {}", String::from_utf8_lossy(&out.stderr));
+    assert!(ps.contains("windows") && ps.lines().filter(|l| l.trim() == win_dir).count() == 2, "{ps}");
+    std::env::remove_var("BAO_POISON_ENV");
+}
+
+#[test]
+fn user_children_get_the_user_environment_not_the_elevated_one() {
+    // pire cas : l'application élevée a TEMP/TMP dans le magasin privé (relancée par win::command) ;
+    // ses enfants sous jeton utilisateur doivent recevoir le TEMP de l'utilisateur et pouvoir y écrire
+    assert!(win::is_elevated());
+    let private = win::operation_data_dir().unwrap();
+    let private_temp = private.join("Temp");
+    std::fs::create_dir_all(&private_temp).unwrap();
+    let saved: Vec<_> = ["TEMP", "TMP"].iter().map(|k| (*k, std::env::var_os(k))).collect();
+    std::env::set_var("TEMP", &private_temp);
+    std::env::set_var("TMP", &private_temp);
+
+    let user_temp = win::user_temp().expect("TEMP de l'utilisateur");
+    assert!(!user_temp.starts_with(&private), "{}", user_temp.display());
+
+    // script sous jeton utilisateur (ps::run des opérations utilisateur) : écrit dans $env:TEMP
+    let ps = win::system_tool(r"WindowsPowerShell\v1.0\powershell.exe");
+    let name = format!("{}-output.txt", unique());
+    let script = format!("$ErrorActionPreference='Stop'; Set-Content -LiteralPath (Join-Path $env:TEMP '{name}') ok; [Console]::Out.Write($env:TEMP)");
+    let out = user_context::output(&ps, &["-NoProfile", "-NonInteractive", "-EncodedCommand", &encoded(&script)], &[], Duration::from_secs(120)).unwrap();
+    let reported = PathBuf::from(String::from_utf8_lossy(&out.stdout).trim());
+    assert!(!reported.starts_with(&private), "{} / {}", reported.display(), String::from_utf8_lossy(&out.stderr));
+    assert!(reported.join(&name).exists(), "{} / {}", reported.display(), String::from_utf8_lossy(&out.stderr));
+    let _ = std::fs::remove_file(reported.join(&name));
+
+    // runas /trustlevel (agent --barre et autres lancements sans droits) : même environnement
+    let name = format!("{}-runas.txt", unique());
+    let script = format!("$ErrorActionPreference='Stop'; Set-Content -LiteralPath (Join-Path $env:TEMP '{name}') ok");
+    win::open_as_user_args(&ps.to_string_lossy(), &format!("-NoProfile -NonInteractive -EncodedCommand {}", encoded(&script)));
+    let expected = user_temp.join(&name);
+    let start = std::time::Instant::now();
+    while !expected.exists() && start.elapsed() < Duration::from_secs(60) {
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    assert!(expected.exists(), "runas : {} absent (magasin privé : {})", expected.display(), private_temp.join(&name).exists());
+    let _ = std::fs::remove_file(&expected);
+
+    for (k, v) in saved {
+        match v {
+            Some(v) => std::env::set_var(k, v),
+            None => std::env::remove_var(k),
+        }
+    }
+}
+
+#[test]
+fn winget_from_windowsapps_is_accepted_when_elevated() {
+    // winget.exe (WindowsApps) porte une ACE explicite S-1-19-512-4096 (niveau de confiance d'un
+    // processus protégé) avec WDAC/WO : elle était prise pour un SID inconnu et winget refusé
+    assert!(win::is_elevated());
+    let exe = winget::exe().expect("winget.exe accepté");
+    let text = exe.to_string_lossy().to_lowercase();
+    assert!(text.contains(r"\windowsapps\microsoft.desktopappinstaller_") && text.ends_with(r"\winget.exe"), "{text}");
+    assert!(install_security::trusted(&exe));
+    assert!(winget::available());
 }

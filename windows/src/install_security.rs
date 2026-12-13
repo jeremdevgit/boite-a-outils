@@ -93,6 +93,28 @@ mod platform {
         LocalFree(text.cast());
         TRUSTED.contains(&value.as_str())
     }
+    /// SID de niveau de confiance d'un processus protégé : autorité S-1-19
+    /// (SECURITY_PROCESS_TRUST_AUTHORITY), type 512 (PROTECTION_TYPE_LITE) ou 1024
+    /// (PROTECTION_TYPE_FULL), niveaux observés 4096 (Windows) et 8192 (WinTcb). Aucun compte ni
+    /// processus ordinaire ne peut porter ce SID : Windows le pose sur les fichiers des
+    /// applications du Store (WindowsApps, dont winget.exe). Lu par l'API, jamais par sa chaîne.
+    unsafe fn process_trust_sid(sid: PSID) -> bool {
+        if sid.is_null() || IsValidSid(sid) == 0 {
+            return false;
+        }
+        let authority = GetSidIdentifierAuthority(sid);
+        if authority.is_null() || (*authority).Value != [0, 0, 0, 0, 0, 19] {
+            return false;
+        }
+        let count = GetSidSubAuthorityCount(sid);
+        if count.is_null() || *count != 2 {
+            return false;
+        }
+        let kind = GetSidSubAuthority(sid, 0);
+        let level = GetSidSubAuthority(sid, 1);
+        // niveaux observés : 4096 (Windows), 8192 (WinTcb)
+        !kind.is_null() && !level.is_null() && matches!(*kind, 512 | 1024) && matches!(*level, 4096 | 8192)
+    }
     /// Conservatively reject unknown allow ACEs and untrusted owners. Deny ACEs
     /// never make this check more permissive; complex DACLs therefore fail closed.
     unsafe fn descriptor_is_safe(owner: PSID, acl: *const ACL, danger: u32) -> bool {
@@ -109,14 +131,22 @@ mod platform {
                 continue;
             }
             match header.AceType {
-                0 => {
-                    // ACCESS_ALLOWED_ACE
+                // ACCESS_ALLOWED_ACE, et ACCESS_ALLOWED_CALLBACK_ACE (ACE conditionnelle, même
+                // disposition suivie d'une condition) : la condition ne peut que restreindre,
+                // la traiter comme inconditionnelle est prudent (WindowsApps en contient :
+                // BUILTIN\Users en lecture « WIN://SYSAPPID »)
+                0 | 9 => {
                     if (header.AceSize as usize) < std::mem::size_of::<ACCESS_ALLOWED_ACE>() {
                         return false;
                     }
                     let ace = &*ptr.cast::<ACCESS_ALLOWED_ACE>();
                     let sid = std::ptr::addr_of!(ace.SidStart).cast_mut().cast();
-                    if ace.Mask & danger != 0 && !trusted_sid(sid) {
+                    // en-tête (4) + masque (4) + SID entièrement contenus dans l'ACE
+                    if IsValidSid(sid) == 0 || 8 + GetLengthSid(sid) as usize > header.AceSize as usize {
+                        return false;
+                    }
+                    // propriétaire : trusted_sid seul (inchangé) ; ACE : aussi les niveaux de confiance
+                    if ace.Mask & danger != 0 && !trusted_sid(sid) && !process_trust_sid(sid) {
                         return false;
                     }
                 }
@@ -338,6 +368,20 @@ mod platform {
     #[cfg(test)]
     mod windows_tests {
         use super::*;
+        /// System32 par l'API (jamais %SystemRoot%), sans dépendre du module win.
+        fn system32() -> PathBuf {
+            use windows_sys::Win32::System::Com::CoTaskMemFree;
+            use windows_sys::Win32::UI::Shell::{FOLDERID_System, SHGetKnownFolderPath};
+            let mut p = std::ptr::null_mut();
+            assert_eq!(unsafe { SHGetKnownFolderPath(&FOLDERID_System, 0, std::ptr::null_mut(), &mut p) }, 0);
+            let mut n = 0;
+            while unsafe { *p.add(n) } != 0 {
+                n += 1;
+            }
+            let path = PathBuf::from(String::from_utf16_lossy(unsafe { std::slice::from_raw_parts(p, n) }));
+            unsafe { CoTaskMemFree(p.cast()) };
+            path
+        }
         use std::sync::atomic::{AtomicU64, Ordering};
         static NEXT_ROOT: AtomicU64 = AtomicU64::new(0);
         fn root() -> PathBuf {
@@ -368,6 +412,58 @@ mod platform {
                 NEXT_ROOT.fetch_add(1, Ordering::Relaxed)
             ))
         }
+        fn sid(text: &str) -> (PSID, impl Drop) {
+            struct Free(PSID);
+            impl Drop for Free {
+                fn drop(&mut self) {
+                    unsafe { LocalFree(self.0) };
+                }
+            }
+            let mut p = std::ptr::null_mut();
+            assert_ne!(unsafe { ConvertStringSidToSidW(wide(text).as_ptr(), &mut p) }, 0, "{text}");
+            (p, Free(p))
+        }
+        fn sddl_safe(sddl: &str) -> bool {
+            let mut sd = std::ptr::null_mut();
+            assert_ne!(
+                unsafe { ConvertStringSecurityDescriptorToSecurityDescriptorW(wide(sddl).as_ptr(), SDDL_REVISION_1, &mut sd, std::ptr::null_mut()) },
+                0,
+                "{sddl}"
+            );
+            let _guard = OwnedDescriptor(sd);
+            let (mut owner, mut defaulted, mut present) = (std::ptr::null_mut(), 0, 0);
+            let mut acl = std::ptr::null_mut();
+            unsafe {
+                assert_ne!(GetSecurityDescriptorOwner(sd, &mut owner, &mut defaulted), 0);
+                assert_ne!(GetSecurityDescriptorDacl(sd, &mut present, &mut acl, &mut defaulted), 0);
+                descriptor_is_safe(owner, acl, OBJECT_DANGER)
+            }
+        }
+        #[test]
+        fn protected_process_trust_sids_are_classified_by_the_api() {
+            for ok in ["S-1-19-512-4096", "S-1-19-1024-8192", "S-1-19-1024-4096", "S-1-19-512-8192"] {
+                let (p, _f) = sid(ok);
+                assert!(unsafe { process_trust_sid(p) }, "{ok}");
+            }
+            for bad in ["S-1-19-512-1536", "S-1-19-1024-0", "S-1-19-256-4096", "S-1-19-512", "S-1-19-512-4096-1", "S-1-5-21-1-2-3-1001", "S-1-5-32-545", "S-1-16-12288", "S-1-15-2-1"] {
+                let (p, _f) = sid(bad);
+                assert!(!unsafe { process_trust_sid(p) }, "{bad}");
+            }
+            // ACL de winget.exe (WindowsApps) : ACE explicite du niveau de confiance avec WDAC/WO
+            assert!(sddl_safe("O:S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464D:(A;;FA;;;S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464)(A;;FA;;;SY)(A;;0x1200a9;;;BU)(A;;0x1200a9;;;RC)(A;;0x1D01A9;;;S-1-19-512-4096)"));
+            assert!(sddl_safe("O:SYD:(A;;FA;;;SY)(A;;0xC0000;;;S-1-19-1024-8192)"));
+            // tout autre SID avec WDAC/WO/écriture reste refusé
+            assert!(!sddl_safe("O:SYD:(A;;FA;;;SY)(A;;0xC0000;;;S-1-19-256-4096)"));
+            assert!(!sddl_safe("O:SYD:(A;;FA;;;SY)(A;;0x40000;;;S-1-5-21-1-2-3-1001)"));
+            assert!(!sddl_safe("O:SYD:(A;;FA;;;SY)(A;;0x2;;;S-1-5-21-1-2-3-1001)"));
+            // propriétaire : contrôle inchangé (un niveau de confiance n'est pas un propriétaire admis)
+            assert!(!sddl_safe("O:S-1-19-512-4096D:(A;;FA;;;SY)"));
+            assert!(sddl_safe("O:BAD:(A;;FA;;;SY)(A;;FA;;;BA)"));
+            // ACE conditionnelles (WindowsApps) : lecture admise, écriture refusée comme une ACE simple
+            assert!(sddl_safe("O:BAD:(A;;FA;;;SY)(XA;;0x1200a9;;;BU;(Exists WIN://SYSAPPID))"));
+            assert!(!sddl_safe("O:BAD:(A;;FA;;;SY)(XA;;FA;;;BU;(Exists WIN://SYSAPPID))"));
+            assert!(!sddl_safe("O:BAD:(A;;FA;;;SY)(XA;;0x40000;;;S-1-5-21-1-2-3-1001;(Exists WIN://SYSAPPID))"));
+        }
         #[test]
         fn protected_install_and_writable_acl_rejected() {
             let p = root();
@@ -377,10 +473,7 @@ mod platform {
             std::fs::write(&file, b"demo").unwrap();
             seal_file(&file).unwrap();
             assert!(trusted(&file));
-            let command = std::env::var_os("SystemRoot")
-                .map(PathBuf::from)
-                .unwrap()
-                .join("System32/icacls.exe");
+            let command = system32().join("icacls.exe");
             assert!(std::process::Command::new(command)
                 .arg(&p)
                 .args(["/grant", "*S-1-1-0:(OI)(CI)M", "/Q"])
@@ -397,10 +490,7 @@ mod platform {
             prepare(&p).unwrap();
             let child = p.join("concurrent-winner");
             std::fs::create_dir(&child).unwrap();
-            let command = std::env::var_os("SystemRoot")
-                .map(PathBuf::from)
-                .unwrap()
-                .join("System32/icacls.exe");
+            let command = system32().join("icacls.exe");
             assert!(std::process::Command::new(command)
                 .arg(&child)
                 // Full control guarantees the fixture has dangerous WRITE_DAC
@@ -436,15 +526,9 @@ mod platform {
         fn junction_ancestor_rejected() {
             let p = root();
             prepare(&p).unwrap();
-            let target = std::env::var_os("SystemRoot")
-                .map(PathBuf::from)
-                .unwrap()
-                .join("System32");
+            let target = system32();
             let junction = p.join("link");
-            let command = std::env::var_os("SystemRoot")
-                .map(PathBuf::from)
-                .unwrap()
-                .join("System32/WindowsPowerShell/v1.0/powershell.exe");
+            let command = system32().join(r"WindowsPowerShell\v1.0\powershell.exe");
             // Paths are fresh test fixtures, not external input. Use PowerShell's
             // native junction creation rather than cmd.exe's special quoting.
             let script = format!("$ErrorActionPreference='Stop'; New-Item -ItemType Junction -Path '{}' -Target '{}' | Out-Null", junction.display(), target.display());

@@ -10,7 +10,7 @@ $map = @{ Auto = 'auto'; Manual = 'demand'; Disabled = 'disabled'; Boot = 'boot'
 $prevStart = if ($s.StartMode -eq 'Auto' -and $s.DelayedAutoStart) { 'delayed-auto' } else { $map[[string]$s.StartMode] }
 $wasRunning = $s.State -eq 'Running'
 if ($A.start -and $A.start -ne $prevStart) {
-  $out = & "$env:SystemRoot\System32\sc.exe" config "$n" start= $A.start 2>&1
+  $out = & "$WinDir\System32\sc.exe" config "$n" start= $A.start 2>&1
   if ($LASTEXITCODE -ne 0) {
     if ($LASTEXITCODE -eq 5) { throw "Accès refusé : ce service est protégé par Windows ou par son éditeur." }
     throw ("Échec de la modification (code $LASTEXITCODE)")

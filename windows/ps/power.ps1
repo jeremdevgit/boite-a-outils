@@ -1,6 +1,6 @@
 # Modes d'alimentation : liste, choix du mode actif, ajout du mode
 # « Performances ultimes » (masqué par défaut sur les PC de bureau).
-$pc = "$env:SystemRoot\System32\powercfg.exe"
+$pc = "$WinDir\System32\powercfg.exe"
 function Plans {
   # noms traduits lus par WMI (la sortie de powercfg dépend de la page de code de la console)
   @(Get-CimInstance -Namespace root\cimv2\power -ClassName Win32_PowerPlan | ForEach-Object {

@@ -50,7 +50,22 @@ pub const CATS: &[Cat] = &[
     Cat { id: "shaders", group: "Jeux", label: "Caches de shaders (NVIDIA, AMD, DirectX)", desc: "Effets graphiques déjà préparés pour vos jeux. Les vider ne fait rien gagner en performances : au contraire, chaque jeu les recalculera, avec des saccades pendant les premières minutes. Utile uniquement en cas de bug graphique après une mise à jour de pilote.", risk: "prudence", default: false, admin: false, paths: &["%LOCALAPPDATA%\\NVIDIA\\DXCache", "%LOCALAPPDATA%\\NVIDIA\\GLCache", "%LOCALAPPDATA%Low\\NVIDIA\\PerDriverVersion\\DXCache", "%LOCALAPPDATA%\\AMD\\DxCache", "%LOCALAPPDATA%\\AMD\\DxcCache", "%LOCALAPPDATA%\\AMD\\VkCache", "%LOCALAPPDATA%\\D3DSCache"], min_age: 0 },
 ];
 
-/// Remplace %VAR% par la variable d'environnement correspondante.
+/// Dossier désigné par %VAR%, lu par l'API Windows et non dans l'environnement (modifiable par
+/// l'utilisateur, alors que le nettoyage peut tourner en administrateur).
+fn known_var(name: &str) -> Option<String> {
+    use windows_sys::Win32::UI::Shell::*;
+    let p = match name.to_ascii_lowercase().as_str() {
+        "systemroot" | "windir" => Some(crate::win::windows_dir()),
+        "localappdata" => crate::win::known_folder(&FOLDERID_LocalAppData),
+        "appdata" => crate::win::known_folder(&FOLDERID_RoamingAppData),
+        "programdata" => crate::win::known_folder(&FOLDERID_ProgramData),
+        "temp" | "tmp" => crate::win::known_folder(&FOLDERID_LocalAppData).map(|d| d.join("Temp")),
+        _ => None,
+    }?;
+    Some(p.to_string_lossy().into_owned())
+}
+
+/// Remplace %VAR% par le dossier connu correspondant (liste fermée, voir `known_var`).
 fn expand_env(s: &str) -> Option<String> {
     let mut out = String::new();
     let mut rest = s;
@@ -58,7 +73,7 @@ fn expand_env(s: &str) -> Option<String> {
         out.push_str(&rest[..i]);
         let after = &rest[i + 1..];
         let j = after.find('%')?;
-        let val = std::env::var(&after[..j]).ok()?;
+        let val = known_var(&after[..j])?;
         out.push_str(&val);
         rest = &after[j + 1..];
     }
@@ -131,7 +146,7 @@ pub fn analyze(elevated: bool) -> Value {
 fn stop_services(names: &[&str], start: bool) {
     let sc = crate::win::system_tool("sc.exe");
     for n in names {
-        let _ = std::process::Command::new(&sc)
+        let _ = crate::win::command(&sc)
             .args([if start { "start" } else { "stop" }, n])
             .creation_flags(crate::win::NO_WINDOW)
             .output();
@@ -204,7 +219,7 @@ pub fn auto_ids() -> Vec<String> {
 /// classique, Slack, GitHub Desktop…) : dossiers app-x.y.z sauf le plus récent.
 pub fn old_versions() -> Vec<Value> {
     let mut out = Vec::new();
-    let Some(base) = std::env::var_os("LOCALAPPDATA").map(PathBuf::from) else { return out };
+    let Some(base) = crate::win::known_folder(&windows_sys::Win32::UI::Shell::FOLDERID_LocalAppData) else { return out };
     let Ok(rd) = std::fs::read_dir(&base) else { return out };
     for e in rd.flatten() {
         let dir = e.path();
