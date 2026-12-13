@@ -110,7 +110,7 @@ fn cleanup_rejects_root_and_ancestor_junctions_and_preserves_controls() {
     std::fs::create_dir(&target).unwrap();
     let witness = target.join("witness.txt");
     std::fs::write(&witness, b"keep").unwrap();
-    let user = std::env::temp_dir().join(unique());
+    let user = win::user_temp().expect("LocalAppData\\Temp").join(unique());
     std::fs::create_dir(&user).unwrap();
     let link = user.join("junction");
     let script=format!("$ErrorActionPreference='Stop';New-Item -ItemType Junction -Path '{}' -Target '{}'|Out-Null",literal(&link),literal(&target));
@@ -149,7 +149,7 @@ fn individual_cleanup_file_rejects_reparse_parent_and_deletes_user_file_safely()
     install_security::prepare(&protected).unwrap();
     let target = protected.join("witness.tmp");
     std::fs::write(&target, b"keep").unwrap();
-    let user = std::env::temp_dir().join(unique());
+    let user = win::user_temp().expect("LocalAppData\\Temp").join(unique());
     std::fs::create_dir(&user).unwrap();
     let link = user.join("junction");
     let script = format!(
@@ -209,7 +209,8 @@ fn trusted_journal_round_trip_and_unsigned_tool_rejected() {
 #[test]
 fn hkcu_uninstaller_runs_without_administrative_authority() {
     let id = unique();
-    let folder = std::env::temp_dir().join(&id);
+    // dossier temporaire du compte lu par l'API (pas %TEMP%), sous un nom généré par le test
+    let folder = win::user_temp().expect("LocalAppData\\Temp").join(&id);
     std::fs::create_dir(&folder).unwrap();
     let marker = folder.join("token.txt");
     let sub = format!(r"Software\Microsoft\Windows\CurrentVersion\Uninstall\{id}");
@@ -480,19 +481,6 @@ fn elevated_children_never_inherit_the_user_environment() {
     std::env::remove_var("BAO_POISON_ENV");
 }
 
-fn encoded_command(script: &str) -> String {
-    const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let bytes: Vec<u8> = script.encode_utf16().flat_map(|u| u.to_le_bytes()).collect();
-    let mut s = String::new();
-    for c in bytes.chunks(3) {
-        let n = (c[0] as u32) << 16 | (*c.get(1).unwrap_or(&0) as u32) << 8 | *c.get(2).unwrap_or(&0) as u32;
-        for i in 0..4 {
-            s.push(if i <= c.len() { T[(n >> (18 - 6 * i) & 63) as usize] as char } else { '=' });
-        }
-    }
-    s
-}
-
 #[test]
 fn user_children_get_the_user_environment_not_the_elevated_one() {
     // pire cas : l'application élevée a TEMP/TMP dans le magasin privé (relancée par win::command) ;
@@ -517,7 +505,7 @@ fn user_children_get_the_user_environment_not_the_elevated_one() {
     let ps = win::system_tool(r"WindowsPowerShell\v1.0\powershell.exe");
     let name = format!("{}-output.txt", unique());
     let script = format!("$ErrorActionPreference='Stop'; Set-Content -LiteralPath (Join-Path $env:TEMP '{name}') ok; [Console]::Out.Write($env:TEMP)");
-    let out = user_context::output(&ps, &["-NoProfile", "-NonInteractive", "-EncodedCommand", &encoded_command(&script)], &[], Duration::from_secs(120)).unwrap();
+    let out = user_context::output(&ps, &["-NoProfile", "-NonInteractive", "-EncodedCommand", &encoded(&script)], &[], Duration::from_secs(120)).unwrap();
     let reported = PathBuf::from(String::from_utf8_lossy(&out.stdout).trim());
     assert!(!reported.starts_with(&private), "{} / {}", reported.display(), String::from_utf8_lossy(&out.stderr));
     assert!(reported.join(&name).exists(), "{} / {}", reported.display(), String::from_utf8_lossy(&out.stderr));
@@ -526,7 +514,7 @@ fn user_children_get_the_user_environment_not_the_elevated_one() {
     // runas /trustlevel (agent --barre et autres lancements sans droits) : même environnement
     let name = format!("{}-runas.txt", unique());
     let script = format!("$ErrorActionPreference='Stop'; Set-Content -LiteralPath (Join-Path $env:TEMP '{name}') ok");
-    win::open_as_user_args(&ps.to_string_lossy(), &format!("-NoProfile -NonInteractive -EncodedCommand {}", encoded_command(&script)));
+    win::open_as_user_args(&ps.to_string_lossy(), &format!("-NoProfile -NonInteractive -EncodedCommand {}", encoded(&script)));
     let expected = user_temp.join(&name);
     let start = std::time::Instant::now();
     while !expected.exists() && start.elapsed() < Duration::from_secs(60) {
