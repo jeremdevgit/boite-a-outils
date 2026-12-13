@@ -530,3 +530,15 @@ fn user_children_get_the_user_environment_not_the_elevated_one() {
         }
     }
 }
+
+#[test]
+fn winget_from_windowsapps_is_accepted_when_elevated() {
+    // winget.exe (WindowsApps) porte une ACE explicite S-1-19-512-4096 (niveau de confiance d'un
+    // processus protégé) avec WDAC/WO : elle était prise pour un SID inconnu et winget refusé
+    assert!(win::is_elevated());
+    let exe = winget::exe().expect("winget.exe accepté");
+    let text = exe.to_string_lossy().to_lowercase();
+    assert!(text.contains(r"\windowsapps\microsoft.desktopappinstaller_") && text.ends_with(r"\winget.exe"), "{text}");
+    assert!(install_security::trusted(&exe));
+    assert!(winget::available());
+}

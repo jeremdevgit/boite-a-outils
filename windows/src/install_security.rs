@@ -93,6 +93,26 @@ mod platform {
         LocalFree(text.cast());
         TRUSTED.contains(&value.as_str())
     }
+    /// SID de niveau de confiance d'un processus protégé : autorité S-1-19
+    /// (SECURITY_PROCESS_TRUST_AUTHORITY), type 512 (PROTECTION_TYPE_LITE) ou 1024
+    /// (PROTECTION_TYPE_FULL), quel que soit le niveau (4096, 8192…). Aucun compte ni
+    /// processus ordinaire ne peut porter ce SID : Windows le pose sur les fichiers des
+    /// applications du Store (WindowsApps, dont winget.exe). Lu par l'API, jamais par sa chaîne.
+    unsafe fn process_trust_sid(sid: PSID) -> bool {
+        if sid.is_null() || IsValidSid(sid) == 0 {
+            return false;
+        }
+        let authority = GetSidIdentifierAuthority(sid);
+        if authority.is_null() || (*authority).Value != [0, 0, 0, 0, 0, 19] {
+            return false;
+        }
+        let count = GetSidSubAuthorityCount(sid);
+        if count.is_null() || *count != 2 {
+            return false;
+        }
+        let kind = GetSidSubAuthority(sid, 0);
+        !kind.is_null() && matches!(*kind, 512 | 1024)
+    }
     /// Conservatively reject unknown allow ACEs and untrusted owners. Deny ACEs
     /// never make this check more permissive; complex DACLs therefore fail closed.
     unsafe fn descriptor_is_safe(owner: PSID, acl: *const ACL, danger: u32) -> bool {
@@ -116,7 +136,8 @@ mod platform {
                     }
                     let ace = &*ptr.cast::<ACCESS_ALLOWED_ACE>();
                     let sid = std::ptr::addr_of!(ace.SidStart).cast_mut().cast();
-                    if ace.Mask & danger != 0 && !trusted_sid(sid) {
+                    // propriétaire : trusted_sid seul (inchangé) ; ACE : aussi les niveaux de confiance
+                    if ace.Mask & danger != 0 && !trusted_sid(sid) && !process_trust_sid(sid) {
                         return false;
                     }
                 }
@@ -381,6 +402,54 @@ mod platform {
                     .as_nanos(),
                 NEXT_ROOT.fetch_add(1, Ordering::Relaxed)
             ))
+        }
+        fn sid(text: &str) -> (PSID, impl Drop) {
+            struct Free(PSID);
+            impl Drop for Free {
+                fn drop(&mut self) {
+                    unsafe { LocalFree(self.0) };
+                }
+            }
+            let mut p = std::ptr::null_mut();
+            assert_ne!(unsafe { ConvertStringSidToSidW(wide(text).as_ptr(), &mut p) }, 0, "{text}");
+            (p, Free(p))
+        }
+        fn sddl_safe(sddl: &str) -> bool {
+            let mut sd = std::ptr::null_mut();
+            assert_ne!(
+                unsafe { ConvertStringSecurityDescriptorToSecurityDescriptorW(wide(sddl).as_ptr(), SDDL_REVISION_1, &mut sd, std::ptr::null_mut()) },
+                0,
+                "{sddl}"
+            );
+            let _guard = OwnedDescriptor(sd);
+            let (mut owner, mut defaulted, mut present) = (std::ptr::null_mut(), 0, 0);
+            let mut acl = std::ptr::null_mut();
+            unsafe {
+                assert_ne!(GetSecurityDescriptorOwner(sd, &mut owner, &mut defaulted), 0);
+                assert_ne!(GetSecurityDescriptorDacl(sd, &mut present, &mut acl, &mut defaulted), 0);
+                descriptor_is_safe(owner, acl, OBJECT_DANGER)
+            }
+        }
+        #[test]
+        fn protected_process_trust_sids_are_classified_by_the_api() {
+            for ok in ["S-1-19-512-4096", "S-1-19-1024-8192", "S-1-19-512-1536"] {
+                let (p, _f) = sid(ok);
+                assert!(unsafe { process_trust_sid(p) }, "{ok}");
+            }
+            for bad in ["S-1-19-256-4096", "S-1-19-512", "S-1-19-512-4096-1", "S-1-5-21-1-2-3-1001", "S-1-5-32-545", "S-1-16-12288", "S-1-15-2-1"] {
+                let (p, _f) = sid(bad);
+                assert!(!unsafe { process_trust_sid(p) }, "{bad}");
+            }
+            // ACL de winget.exe (WindowsApps) : ACE explicite du niveau de confiance avec WDAC/WO
+            assert!(sddl_safe("O:S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464D:(A;;FA;;;S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464)(A;;FA;;;SY)(A;;0x1200a9;;;BU)(A;;0x1200a9;;;RC)(A;;0x1D01A9;;;S-1-19-512-4096)"));
+            assert!(sddl_safe("O:SYD:(A;;FA;;;SY)(A;;0xC0000;;;S-1-19-1024-8192)"));
+            // tout autre SID avec WDAC/WO/écriture reste refusé
+            assert!(!sddl_safe("O:SYD:(A;;FA;;;SY)(A;;0xC0000;;;S-1-19-256-4096)"));
+            assert!(!sddl_safe("O:SYD:(A;;FA;;;SY)(A;;0x40000;;;S-1-5-21-1-2-3-1001)"));
+            assert!(!sddl_safe("O:SYD:(A;;FA;;;SY)(A;;0x2;;;S-1-5-21-1-2-3-1001)"));
+            // propriétaire : contrôle inchangé (un niveau de confiance n'est pas un propriétaire admis)
+            assert!(!sddl_safe("O:S-1-19-512-4096D:(A;;FA;;;SY)"));
+            assert!(sddl_safe("O:BAD:(A;;FA;;;SY)(A;;FA;;;BA)"));
         }
         #[test]
         fn protected_install_and_writable_acl_rejected() {
