@@ -543,7 +543,7 @@ fn winget_from_windowsapps_is_accepted_when_elevated() {
         let mut report = String::new();
         for p in [dir.join("winget.exe"), dir.clone(), dir.parent().unwrap().to_path_buf(), dir.parent().unwrap().parent().unwrap().to_path_buf()] {
             let out = win::command(win::system_tool(r"WindowsPowerShell\v1.0\powershell.exe"))
-                .args(["-NoProfile", "-Command", &format!("(Get-Acl -LiteralPath '{}').Owner; icacls '{}'", p.display(), p.display())])
+                .args(["-NoProfile", "-Command", &format!("(Get-Acl -LiteralPath '{}').Sddl", p.display())])
                 .output()
                 .unwrap();
             report += &format!("\n--- {} trusted={}\n{}", p.display(), install_security::trusted(&p), String::from_utf8_lossy(&out.stdout));
