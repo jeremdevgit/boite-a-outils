@@ -277,6 +277,89 @@ pub fn windows_dir() -> PathBuf {
     PathBuf::from(String::from_utf16_lossy(&buf[..n]))
 }
 
+/// Commande pour un programme lancé par ce processus. En mode élevé, l'enfant ne reçoit
+/// **rien** de l'environnement de l'utilisateur (HKCU\Environment, variables posées avant la
+/// relance en administrateur) : `$env:SystemRoot`, `%TEMP%`, PATH… viendraient sinon de lui
+/// (reg.exe, powercfg, suppressions récursives des scripts…). Environnement reconstruit par
+/// `elevated_env` à partir de l'API Windows. Seul point de création de processus (garde statique).
+pub fn command(exe: impl AsRef<std::ffi::OsStr>) -> std::process::Command {
+    let mut c = std::process::Command::new(exe);
+    if is_elevated() {
+        c.env_clear().envs(elevated_env().iter().map(|(k, v)| (k.as_str(), v.as_os_str())));
+    }
+    c
+}
+
+/// Environnement minimal des enfants du processus élevé (calculé une fois).
+pub fn elevated_env() -> &'static [(String, std::ffi::OsString)] {
+    static ENV: std::sync::OnceLock<Vec<(String, std::ffi::OsString)>> = std::sync::OnceLock::new();
+    ENV.get_or_init(|| {
+        let mut v: Vec<(String, std::ffi::OsString)> = Vec::new();
+        let mut put = |k: &str, p: Option<PathBuf>| {
+            if let Some(p) = p {
+                v.push((k.to_string(), p.into_os_string()));
+            }
+        };
+        let win = windows_dir();
+        let sys = system_tool("");
+        let sys = PathBuf::from(sys.to_string_lossy().trim_end_matches('\\'));
+        put("SystemRoot", Some(win.clone()));
+        put("windir", Some(win.clone()));
+        put("SystemDrive", Some(PathBuf::from(system_drive())));
+        put("ComSpec", Some(sys.join("cmd.exe")));
+        let path = [sys.clone(), win.clone(), sys.join("Wbem"), sys.join(r"WindowsPowerShell\v1.0")]
+            .iter()
+            .map(|p| p.to_string_lossy().into_owned())
+            .collect::<Vec<_>>()
+            .join(";");
+        put("PATH", Some(PathBuf::from(path)));
+        put("PATHEXT", Some(PathBuf::from(".COM;.EXE;.BAT;.CMD;.VBS;.VBE;.JS;.JSE;.WSF;.WSH;.MSC;.CPL")));
+        put("PSModulePath", Some(sys.join(r"WindowsPowerShell\v1.0\Modules")));
+        // dossier temporaire dans le dossier des opérations (magasin privé vérifié en mode élevé)
+        let temp = operation_data_dir()
+            .ok()
+            .map(|d| d.join("Temp"))
+            .filter(|t| std::fs::create_dir_all(t).is_ok())
+            .unwrap_or_else(|| win.join("Temp"));
+        put("TEMP", Some(temp.clone()));
+        put("TMP", Some(temp));
+        let program_files = known_folder(&FOLDERID_ProgramFiles);
+        put("ProgramFiles", program_files.clone());
+        put("ProgramW6432", program_files);
+        put("ProgramFiles(x86)", known_folder(&FOLDERID_ProgramFilesX86));
+        let common = known_folder(&FOLDERID_ProgramFilesCommon);
+        put("CommonProgramFiles", common.clone());
+        put("CommonProgramW6432", common);
+        put("CommonProgramFiles(x86)", known_folder(&FOLDERID_ProgramFilesCommonX86));
+        let program_data = known_folder(&FOLDERID_ProgramData);
+        put("ProgramData", program_data.clone());
+        put("ALLUSERSPROFILE", program_data);
+        put("PUBLIC", known_folder(&FOLDERID_Public));
+        // dossiers du compte (winget en a besoin) ; même compte que ce processus
+        put("APPDATA", known_folder(&FOLDERID_RoamingAppData));
+        put("LOCALAPPDATA", known_folder(&FOLDERID_LocalAppData));
+        let profile = known_folder(&FOLDERID_Profile);
+        if let Some(p) = profile.as_ref().map(|p| p.to_string_lossy().into_owned()) {
+            if p.len() > 2 && p.as_bytes()[1] == b':' {
+                put("HOMEDRIVE", Some(PathBuf::from(&p[..2])));
+                put("HOMEPATH", Some(PathBuf::from(&p[2..])));
+            }
+        }
+        put("USERPROFILE", profile);
+        put("OS", Some(PathBuf::from("Windows_NT")));
+        put("PROCESSOR_ARCHITECTURE", Some(PathBuf::from(if cfg!(target_arch = "aarch64") { "ARM64" } else { "AMD64" })));
+        let cpus = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1);
+        put("NUMBER_OF_PROCESSORS", Some(PathBuf::from(cpus.to_string())));
+        // noms affichés seulement (jamais un chemin)
+        for k in ["USERNAME", "USERDOMAIN", "COMPUTERNAME"] {
+            if let Some(val) = std::env::var_os(k).filter(|x| !x.to_string_lossy().contains(['\\', '/', ':', '%'])) {
+                v.push((k.to_string(), val));
+            }
+        }
+        v
+    })
+}
+
 /// Chemin complet d'un outil de System32 : jamais résolu par le PATH ni par le
 /// dossier courant (un exécutable déposé à côté ne peut pas se faire passer pour lui).
 pub fn system_tool(name: &str) -> PathBuf {
@@ -377,7 +460,7 @@ pub fn empty_recycle_bin() -> bool {
 /// Affiche un fichier ou un dossier dans l'explorateur.
 pub fn reveal(path: &Path) {
     let explorer = windows_dir().join("explorer.exe");
-    let mut command = std::process::Command::new(explorer);
+    let mut command = command(explorer);
     if path.is_dir() {
         command.arg(path);
     } else {
@@ -472,7 +555,7 @@ pub fn open_url(url: &str) -> bool {
 
 pub fn open_as_user(target: &str) {
     let explorer = windows_dir().join("explorer.exe");
-    let _ = std::process::Command::new(explorer)
+    let _ = command(explorer)
         .raw_arg(format!("\"{target}\""))
         .spawn();
 }
@@ -508,10 +591,10 @@ pub fn restart_gpu_driver() {
 /// (jeton d'utilisateur standard), même depuis une instance élevée.
 pub fn open_as_user_args(exe: &str, args: &str) {
     if !is_elevated() {
-        let _ = std::process::Command::new(exe).raw_arg(args).spawn();
+        let _ = command(exe).raw_arg(args).spawn();
         return;
     }
-    let _ = std::process::Command::new(system_tool("runas.exe"))
+    let _ = command(system_tool("runas.exe"))
         .raw_arg(format!(
             "/trustlevel:0x20000 \"\\\"{exe}\\\" {}\"",
             args.replace('"', "\\\"")

@@ -177,7 +177,8 @@ console.log('ameliorations.cjs : OK');
   const ENV_OK = [
     ['runtime.rs', 'BAO_FAKE_NO_WV2'], ['win.rs', 'BAO_TEST'], ['main.rs', 'BAO_TEST'], ['main.rs', 'BAO_SHOW_AT'], ['disktree.rs', 'BAO_MFT_DIR'], // crochets de test
     ['user_context.rs', 'std::env::vars_os().collect()'], // environnement transmis à un enfant lancé sous jeton utilisateur
-    ['backup.rs', 'std::env::var("COMPUTERNAME")'],          // nom affiché, nettoyé par component()
+    ['backup.rs', 'std::env::var("COMPUTERNAME")'],
+    ['win.rs', 'std::env::var_os(k).filter'],               // noms USERNAME/USERDOMAIN/COMPUTERNAME transmis aux enfants, sans séparateur de chemin          // nom affiché, nettoyé par component()
     ['main.rs', '"computer": std::env::var("COMPUTERNAME")'], ['main.rs', '"user": std::env::var("USERNAME")'], // affichage
     ['benchmark_file.rs', 'bao-bench-test-'], ['search.rs', 'bao-search-test-'], ['search.rs', 'bao-search-rank-'], // tests unitaires
   ];
@@ -193,6 +194,31 @@ console.log('ameliorations.cjs : OK');
     assert.ok(body.includes('windows_dir().join("explorer.exe")'), `${f} : explorer.exe dans le dossier de Windows`);
   }
   assert.ok(/GetSystemWindowsDirectoryW/.test(src('win.rs').split('pub fn windows_dir()')[1].split(/\r?\n\}\r?\n/)[0]));
+  // Tout programme lancé passe par win::command : en mode élevé, environnement vidé puis reconstruit
+  // par l'API (SystemRoot, TEMP, PATH… ne viennent jamais de l'utilisateur). Exceptions : la
+  // fonction elle-même, les tests d'install_security, et CreateProcessAsUserW sous jeton utilisateur.
+  const SPAWN_OK = [['win.rs', 'let mut c = std::process::Command::new(exe);'], ['install_security.rs', 'assert!(std::process::Command::new(command)']];
+  for (const f of fs.readdirSync(srcDir).filter(n => n.endsWith('.rs'))) {
+    src(f).split('\n').forEach((l, i) => {
+      if (l.trim().startsWith('//') || l.trim().startsWith('///')) return;
+      if (/Command::new\(/.test(l)) assert.ok(SPAWN_OK.some(([file, frag]) => file === f && l.includes(frag)), `${f}:${i + 1} processus lancé hors de win::command : ${l.trim()}`);
+      if (/CreateProcess\w*\(/.test(l)) assert.ok(f === 'user_context.rs' && /CreateProcessAsUserW\(/.test(l), `${f}:${i + 1} CreateProcess hors user_context`);
+      if (/ShellExecute(Ex)?W\(/.test(l)) assert.ok(f === 'win.rs', `${f}:${i + 1} ShellExecute hors win.rs`);
+    });
+  }
+  const cmdBody = src('win.rs').split('pub fn command(')[1].split(/\r?\n\}\r?\n/)[0];
+  assert.ok(/if is_elevated\(\) \{\s*c\.env_clear\(\)\.envs\(elevated_env\(\)/.test(cmdBody), 'win::command vide l\'environnement en mode élevé');
+  const envBody = src('win.rs').split('pub fn elevated_env()')[1].split(/\r?\n\}\r?\n/)[0];
+  for (const k of ['SystemRoot', 'windir', 'SystemDrive', 'ComSpec', 'PATH', 'PSModulePath', 'TEMP', 'TMP', 'ProgramFiles', 'ProgramData', 'APPDATA', 'LOCALAPPDATA', 'USERPROFILE', 'PUBLIC'])
+    assert.ok(envBody.includes(`put("${k}"`), `elevated_env : ${k}`);
+  assert.ok(!/std::env::(var|var_os)\("(?!USERNAME|USERDOMAIN|COMPUTERNAME)/.test(envBody), 'elevated_env : aucun chemin hérité');
+  // scripts : dossier de Windows par [Environment]::GetFolderPath('Windows') (prélude), jamais $env:SystemRoot
+  assert.ok(src('ps.rs').includes("$WinDir=[Environment]::GetFolderPath('Windows')"));
+  const psDir = path.join(__dirname, '..', 'ps');
+  for (const f of fs.readdirSync(psDir).filter(n => n.endsWith('.ps1'))) {
+    const t = fs.readFileSync(path.join(psDir, f), 'utf8');
+    assert.ok(!/\$env:(SystemRoot|windir|SystemDrive)\b|\$\{env:(SystemRoot|windir|SystemDrive)\}/i.test(t), `${f} : $env:SystemRoot/windir/SystemDrive`);
+  }
   // aucun « %VAR% » développé par l'environnement dans le nettoyage : liste fermée de dossiers connus
   assert.ok(/let val = known_var\(&after\[\.\.j\]\)\?;/.test(src('clean.rs')));
 }

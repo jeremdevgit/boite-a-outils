@@ -21,7 +21,7 @@ if ($A.action -eq 'restore') {
     $val = if ($v.type -eq 'Binary') { [byte[]]$v.value } elseif ($v.type -eq 'MultiString') { [string[]]$v.value } else { $v.value }
     New-ItemProperty -LiteralPath $v.key -Name $v.name -Value $val -PropertyType $v.type -Force | Out-Null
   }
-  foreach ($f in @($A.files)) { if ($f) { & "$env:SystemRoot\System32\reg.exe" import "$f" 2>&1 | Out-Null } }
+  foreach ($f in @($A.files)) { if ($f) { & "$WinDir\System32\reg.exe" import "$f" 2>&1 | Out-Null } }
   Out-Json @{ ok = $true }; return
 }
 
@@ -37,7 +37,7 @@ if ($A.action -eq 'fix') {
         Remove-ItemProperty -LiteralPath $i.key -Name $i.value
       } else {
         $f = Join-Path $backup ("registre-$stamp-$n.reg")
-        & "$env:SystemRoot\System32\reg.exe" export (RegPath $i.key) "$f" /y 2>&1 | Out-Null
+        & "$WinDir\System32\reg.exe" export (RegPath $i.key) "$f" /y 2>&1 | Out-Null
         if (-not (Test-Path -LiteralPath $f)) { continue }
         $files += $f
         Remove-Item -LiteralPath $i.key -Recurse -Force

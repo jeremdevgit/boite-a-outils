@@ -59,7 +59,7 @@ pub fn run(mode: Mode, args: &[String]) {
         // même en cas d'échec : l'application (ancienne ou nouvelle) repart, et signale l'échec au lancement suivant
         if args.iter().any(|a| a == "--relance") {
             let dir = install::installed_dir().unwrap_or_else(install::default_dir);
-            let _ = std::process::Command::new(dir.join(install::APP_EXE)).current_dir(&dir).spawn();
+            let _ = crate::win::command(dir.join(install::APP_EXE)).current_dir(&dir).spawn();
         }
         std::process::exit(if ok { 0 } else { 1 });
     }
@@ -173,7 +173,7 @@ pub fn run(mode: Mode, args: &[String]) {
                     }
                     "launch" => {
                         let dir = install::installed_dir().unwrap_or_else(install::default_dir);
-                        let _ = std::process::Command::new(dir.join(install::APP_EXE)).current_dir(&dir).spawn();
+                        let _ = crate::win::command(dir.join(install::APP_EXE)).current_dir(&dir).spawn();
                     }
                     "close" => *flow = ControlFlow::Exit,
                     _ => {}

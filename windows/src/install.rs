@@ -574,7 +574,7 @@ pub fn repair(step: &dyn Fn(&str)) -> Result<Vec<String>, String> {
 
 /// Retire la tâche planifiée du nettoyage automatique ; sans erreur si elle n'existe pas.
 fn remove_auto_clean_task() {
-    let _ = std::process::Command::new(system_tool("schtasks.exe"))
+    let _ = crate::win::command(system_tool("schtasks.exe"))
         .args(crate::planner::delete_args())
         .creation_flags(NO_WINDOW)
         .output();
@@ -642,7 +642,7 @@ pub fn finish_uninstall() {
         maint.display(),
         dir.display()
     );
-    let _ = std::process::Command::new(system_tool("cmd.exe"))
+    let _ = crate::win::command(system_tool("cmd.exe"))
         .raw_arg(format!("/C \"{script}\""))
         .current_dir(system_tool(""))
         // CREATE_NO_WINDOW seul : avec DETACHED_PROCESS il est ignoré et `ping` ouvre une console

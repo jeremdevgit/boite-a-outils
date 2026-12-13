@@ -258,7 +258,7 @@ fn auto_clean() -> i32 {
 /// Exécute schtasks.exe (système, jamais via le PATH) sans fenêtre.
 fn schtasks(args: &[String]) -> Result<String, String> {
     use std::os::windows::process::CommandExt;
-    let out = std::process::Command::new(win::system_tool("schtasks.exe"))
+    let out = crate::win::command(win::system_tool("schtasks.exe"))
         .args(args)
         .creation_flags(win::NO_WINDOW)
         .output()
@@ -754,15 +754,15 @@ fn run(cmd: &str, a: &Value, cancel: &AtomicBool, progress: &(dyn Fn(Value) + Sy
             } else if allowed.contains(&t) {
                 // chemin complet dans System32 : ni App Paths ni PATH (modifiables par l'utilisateur)
                 let r = if t.ends_with(".msc") {
-                    std::process::Command::new(win::system_tool("mmc.exe")).arg(win::system_tool(t)).spawn()
+                    crate::win::command(win::system_tool("mmc.exe")).arg(win::system_tool(t)).spawn()
                 } else if t.ends_with(".cpl") {
-                    std::process::Command::new(win::system_tool("control.exe")).arg(t).spawn()
+                    crate::win::command(win::system_tool("control.exe")).arg(t).spawn()
                 } else {
-                    std::process::Command::new(win::system_tool(t)).spawn()
+                    crate::win::command(win::system_tool(t)).spawn()
                 };
                 r.map(|_| Value::Null).map_err(|e| e.to_string())
             } else if t == "reliability" {
-                let _ = std::process::Command::new(win::system_tool("perfmon.exe")).arg("/rel").spawn();
+                let _ = crate::win::command(win::system_tool("perfmon.exe")).arg("/rel").spawn();
                 Ok(Value::Null)
             } else if t.starts_with("https://") && win::open_url(t) {
                 Ok(Value::Null)
@@ -786,7 +786,7 @@ fn run(cmd: &str, a: &Value, cancel: &AtomicBool, progress: &(dyn Fn(Value) + Sy
             }
             use std::os::windows::process::CommandExt;
             let line = format!("\"\"{}\" install --id namazso.PawnIO -e --accept-package-agreements --accept-source-agreements & echo. & echo Relancez la Boite a outils une fois l'installation terminee. & pause\"", winget::exe()?.display());
-            std::process::Command::new(win::system_tool("cmd.exe")).raw_arg(format!("/C {line}")).spawn().map_err(|e| e.to_string())?;
+            crate::win::command(win::system_tool("cmd.exe")).raw_arg(format!("/C {line}")).spawn().map_err(|e| e.to_string())?;
             Ok(Value::Null)
         }
         "sensors.reset" => {

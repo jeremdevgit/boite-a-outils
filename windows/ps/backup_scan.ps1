@@ -28,7 +28,7 @@ Item 'Paramètres des logiciels' 'AppData\Roaming' $env:APPDATA 'Réglages de la
 Item 'Paramètres des logiciels' 'AppData\Local' $env:LOCALAPPDATA 'Réglages et sauvegardes de jeux (Unreal notamment), profils de navigateurs. Souvent volumineux' $false 'Caches ignorés. Les mots de passe des navigateurs ne se déchiffrent que sur ce compte Windows : exportez-les depuis le navigateur'
 Item 'Paramètres des logiciels' 'AppData\LocalLow' "$home_\AppData\LocalLow" 'Sauvegardes de nombreux jeux Unity' $true
 Item 'Paramètres des logiciels' 'Polices personnelles' "$env:LOCALAPPDATA\Microsoft\Windows\Fonts" 'Polices installées pour votre compte' $true
-Item 'Paramètres des logiciels' 'Fichier hosts' "$env:SystemRoot\System32\drivers\etc\hosts" 'Redirections réseau personnalisées' $false
+Item 'Paramètres des logiciels' 'Fichier hosts' "$WinDir\System32\drivers\etc\hosts" 'Redirections réseau personnalisées' $false
 Item 'Clés et développement' 'Clés SSH' "$home_\.ssh" 'Clés privées : gardez la sauvegarde en lieu sûr' $true 'Contenu sensible'
 Item 'Clés et développement' 'Git' "$home_\.gitconfig" 'Configuration de Git' $true
 Item 'Clés et développement' 'Configuration' "$home_\.config" 'Configuration d''outils en ligne de commande' $true

@@ -439,3 +439,43 @@ fn webview_data_folder_is_writable_by_the_deelevated_browser_only_outside_the_pr
     // mode limité : dossier de données de l'utilisateur, comme avant
     assert_eq!(win::webview_data_dir_for(&name, &win::WebViewBrowser::Limited).unwrap(), win::data_dir().join(&name));
 }
+
+#[test]
+fn elevated_children_never_inherit_the_user_environment() {
+    // la CI tourne en administrateur : win::command vide l'environnement hérité
+    assert!(win::is_elevated());
+    std::env::set_var("BAO_POISON_ENV", r"C:\piege");
+    let out = win::command(win::system_tool("cmd.exe"))
+        .args(["/d", "/c", "set"])
+        .output()
+        .unwrap();
+    let text = String::from_utf8_lossy(&out.stdout).to_lowercase();
+    let get = |k: &str| {
+        text.lines()
+            .find_map(|l| l.strip_prefix(&format!("{}=", k.to_lowercase())).map(str::to_string))
+    };
+    assert!(!text.contains("bao_poison_env"), "{text}");
+    let win_dir = win::windows_dir().to_string_lossy().to_lowercase();
+    assert_eq!(get("SystemRoot").as_deref(), Some(win_dir.as_str()));
+    assert_eq!(get("windir").as_deref(), Some(win_dir.as_str()));
+    assert_eq!(get("ComSpec").as_deref(), Some(format!(r"{win_dir}\system32\cmd.exe").as_str()));
+    // dossier temporaire dans le magasin privé (fermé aux comptes sans droits)
+    let private = win::operation_data_dir().unwrap();
+    let temp = PathBuf::from(get("TEMP").unwrap());
+    assert_eq!(temp, PathBuf::from(private.join("Temp").to_string_lossy().to_lowercase()));
+    assert!(install_security::trusted(&private.join("Temp")));
+    assert_eq!(get("TMP"), get("TEMP"));
+    for k in ["PATH", "PSModulePath", "LOCALAPPDATA", "USERPROFILE", "ProgramFiles", "ProgramData", "APPDATA"] {
+        assert!(get(k).is_some_and(|v| !v.is_empty()), "{k} absent : {text}");
+    }
+    assert!(!get("PATH").unwrap().contains("users"), "PATH limité aux dossiers de Windows");
+    // PowerShell fonctionne avec cet environnement (modules système chargés)
+    let out = win::command(win::system_tool(r"WindowsPowerShell\v1.0\powershell.exe"))
+        .args(["-NoProfile", "-NonInteractive", "-Command", "(Get-Item Env:SystemRoot).Value; (Get-CimInstance Win32_OperatingSystem).Caption; [Environment]::GetFolderPath('Windows')"])
+        .output()
+        .unwrap();
+    let ps = String::from_utf8_lossy(&out.stdout).to_lowercase();
+    assert!(out.status.success(), "{ps} {}", String::from_utf8_lossy(&out.stderr));
+    assert!(ps.contains("windows") && ps.lines().filter(|l| l.trim() == win_dir).count() == 2, "{ps}");
+    std::env::remove_var("BAO_POISON_ENV");
+}

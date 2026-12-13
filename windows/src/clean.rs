@@ -146,7 +146,7 @@ pub fn analyze(elevated: bool) -> Value {
 fn stop_services(names: &[&str], start: bool) {
     let sc = crate::win::system_tool("sc.exe");
     for n in names {
-        let _ = std::process::Command::new(&sc)
+        let _ = crate::win::command(&sc)
             .args([if start { "start" } else { "stop" }, n])
             .creation_flags(crate::win::NO_WINDOW)
             .output();

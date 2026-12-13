@@ -6,7 +6,7 @@ use crate::win::{system_tool, NO_WINDOW};
 use serde_json::Value;
 use std::io::Read;
 use std::os::windows::process::CommandExt;
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Stdio};
 use std::time::{Duration, Instant};
 
 /// Scripts intégrés : jamais lus depuis le disque (personne ne peut les
@@ -50,6 +50,7 @@ pub fn script(name: &str) -> Option<&'static str> {
 const PRELUDE: &str = r#"$ErrorActionPreference='Stop';$ProgressPreference='SilentlyContinue';$WarningPreference='SilentlyContinue'
 [Console]::OutputEncoding=[Text.UTF8Encoding]::new($false)
 $A=if($env:BAO_ARGS){$env:BAO_ARGS|ConvertFrom-Json}else{[pscustomobject]@{}}
+$WinDir=[Environment]::GetFolderPath('Windows');$SysDrive=$WinDir.Substring(0,2)
 function Out-Json($o){[Console]::Out.WriteLine(($o|ConvertTo-Json -Depth 6 -Compress))}
 try {
 "#;
@@ -128,7 +129,7 @@ fn wait_limited(child: &mut Child, limit: Duration) -> Option<Output> {
         match child.try_wait() {
             Ok(Some(_)) | Err(_) => break,
             Ok(None) if start.elapsed() > limit => {
-                let _ = Command::new(system_tool("taskkill.exe"))
+                let _ = crate::win::command(system_tool("taskkill.exe"))
                     .args(["/PID", &child.id().to_string(), "/T", "/F"])
                     .creation_flags(NO_WINDOW)
                     .status();
@@ -210,7 +211,7 @@ pub fn run(name: &str, args: &Value) -> Result<Value, String> {
             stderr: result.stderr,
         }
     } else {
-        let mut child = Command::new(&ps)
+        let mut child = crate::win::command(&ps)
             .args(arguments)
             .envs(env)
             .creation_flags(NO_WINDOW)
@@ -362,7 +363,7 @@ pub fn tool(
         system_tool(exe).display(),
         args.join(" ")
     );
-    let mut child = Command::new(cmd)
+    let mut child = crate::win::command(cmd)
         .raw_arg(format!("/d /s /c \"{line}\""))
         .creation_flags(NO_WINDOW)
         .stdin(Stdio::null())

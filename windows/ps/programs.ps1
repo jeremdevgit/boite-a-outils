@@ -21,8 +21,8 @@ if ($A.action -eq 'stop') {
   $p = All | Where-Object { $_.key -eq $A.key } | Select-Object -First 1
   $loc = ([string]$p.location).Trim('"').TrimEnd('\').ToLower()
   # jamais un dossier qui contient d'autres programmes (racine, Windows, Program Files, profil)
-  $roots = @($env:SystemRoot, $env:ProgramFiles, ${env:ProgramFiles(x86)}, $env:ProgramData, $env:USERPROFILE, $env:APPDATA, $env:LOCALAPPDATA, "$env:LOCALAPPDATA\Programs") | Where-Object { $_ } | ForEach-Object { $_.TrimEnd('\').ToLower() }
-  if ($loc.Length -lt 8 -or $loc -match '^[a-z]:$' -or $roots -contains $loc -or $loc.StartsWith($env:SystemRoot.ToLower())) { throw "Emplacement du programme inconnu" }
+  $roots = @($WinDir, $env:ProgramFiles, ${env:ProgramFiles(x86)}, $env:ProgramData, $env:USERPROFILE, $env:APPDATA, $env:LOCALAPPDATA, "$env:LOCALAPPDATA\Programs") | Where-Object { $_ } | ForEach-Object { $_.TrimEnd('\').ToLower() }
+  if ($loc.Length -lt 8 -or $loc -match '^[a-z]:$' -or $roots -contains $loc -or $loc.StartsWith($WinDir.ToLower())) { throw "Emplacement du programme inconnu" }
   $n = 0
   foreach ($x in Get-Process -ErrorAction SilentlyContinue) { try { if ($x.Path -and $x.Path.ToLower().StartsWith("$loc\")) { Stop-Process -Id $x.Id -Force -ErrorAction Stop; $n++ } } catch {} }
   Out-Json @{ ok = $true; stopped = $n }; return
@@ -33,7 +33,7 @@ if ($A.action -eq 'uninstall') {
   $cmd = $p.uninstall
   # MSI : /I ouvre parfois la réparation ; /X désinstalle
   if ($cmd -match '^\s*"?msiexec(\.exe)?"?\s+/I\s*(\{[0-9A-F-]+\})') { $cmd = "MsiExec.exe /X$($Matches[2])" }
-  Start-Process -FilePath "$env:SystemRoot\System32\cmd.exe" -ArgumentList '/d', '/c', "`"$cmd`"" -WindowStyle Hidden
+  Start-Process -FilePath "$WinDir\System32\cmd.exe" -ArgumentList '/d', '/c', "`"$cmd`"" -WindowStyle Hidden
   Out-Json @{ ok = $true; started = $cmd }; return
 }
 Out-Json @{ items = @(All) }
