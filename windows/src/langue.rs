@@ -6,6 +6,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 const CODES: [&str; 8] = ["fr", "en", "es", "de", "it", "pt", "zh", "ja"];
 static LANGUE: AtomicUsize = AtomicUsize::new(1);
+/// Langue de Windows seule (jamais modifiée par la page) : celle des confirmations natives.
+static WINDOWS: AtomicUsize = AtomicUsize::new(1);
 
 /// Langue d'affichage de Windows.
 pub fn depuis_windows() {
@@ -21,6 +23,17 @@ pub fn depuis_windows() {
         _ => "en",
     };
     definir(code);
+    WINDOWS.store(CODES.iter().position(|c| *c == code).unwrap_or(1), Ordering::Relaxed);
+}
+
+/// Rang de la langue de Windows (0 = français … 7 = japonais).
+pub fn index_windows() -> usize {
+    WINDOWS.load(Ordering::Relaxed)
+}
+
+/// Rang de la langue courante (0 = français … 7 = japonais).
+pub fn index() -> usize {
+    LANGUE.load(Ordering::Relaxed)
 }
 
 /// Change la langue ; renvoie vrai si elle a changé.

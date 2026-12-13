@@ -11,6 +11,12 @@
 mod backup;
 mod backup_paths;
 mod clean;
+mod confirm;
+mod confirm_text;
+mod guard;
+mod host;
+mod reg_table;
+mod sysint_table;
 mod disk_history;
 mod disk_history_store;
 mod display;
@@ -406,6 +412,7 @@ fn main() {
         .build(&event_loop)
         .expect("fenêtre");
     dark_title_bar(window.hwnd() as isize);
+    confirm::set_window(window.hwnd() as isize);
 
     let webview_dir = match win::webview_data_dir("WebView2-App") {
         Ok(dir) => dir,
@@ -488,7 +495,7 @@ fn main() {
                     return;
                 }
                 if v["cmd"] == "elevate" {
-                    if win::relaunch_elevated() {
+                    if !win::is_elevated() && win::relaunch_elevated() {
                         *flow = ControlFlow::Exit;
                     }
                     return;
@@ -578,7 +585,23 @@ fn tool_line(name: &str, drive: &str) -> Option<(&'static str, Vec<String>)> {
     })
 }
 
+/// Point d'entrée de toutes les commandes de l'interface : classement, validation des arguments et, en
+/// mode administrateur, confirmation native des commandes sensibles (guard.rs, confirm.rs).
 fn run(cmd: &str, a: &Value, cancel: &AtomicBool, progress: &(dyn Fn(Value) + Sync)) -> Result<Value, String> {
+    let prepared;
+    let a = if cmd == "tree.recycle" {
+        // les éléments de l'analyse sont résolus avant la confirmation : ce qui est montré est ce qui est supprimé
+        let ids: Vec<u32> = a["ids"].as_array().map(|x| x.iter().filter_map(|i| i.as_u64()).filter_map(|i| u32::try_from(i).ok()).collect()).unwrap_or_default();
+        let items = disktree::paths(&ids)?;
+        prepared = json!({ "ids": items.iter().map(|(i, _)| *i).collect::<Vec<_>>(), "paths": items.iter().map(|(_, p)| p.clone()).collect::<Vec<_>>() });
+        &prepared
+    } else {
+        a
+    };
+    confirm::guarded(cmd, a, |a| run_checked(cmd, a, cancel, progress))
+}
+
+fn run_checked(cmd: &str, a: &Value, cancel: &AtomicBool, progress: &(dyn Fn(Value) + Sync)) -> Result<Value, String> {
     match cmd {
         "search.start" => {
             let root = a["root"].as_str().unwrap_or("");
@@ -662,14 +685,15 @@ fn run(cmd: &str, a: &Value, cancel: &AtomicBool, progress: &(dyn Fn(Value) + Sy
         "tree.info" => disktree::info(a),
         "tree.recycle" => {
             let ids: Vec<u32> = a["ids"].as_array().map(|x| x.iter().filter_map(|i| i.as_u64()).map(|i| i as u32).collect()).unwrap_or_default();
-            let items = disktree::paths(&ids)?;
-            let list: Vec<PathBuf> = items.iter().map(|(_, p)| PathBuf::from(p)).collect();
+            let list = paths(&a["paths"]);
             if list.is_empty() {
                 return Err("rien à supprimer".into());
             }
             if list.iter().any(|p| is_protected_path(p)) {
                 return Err("un des éléments est un dossier système protégé".into());
             }
+            // après la confirmation : chemins revalidés, parents verrouillés jusqu'à la fin
+            let _pins = host::verify_and_pin(&list, false)?;
             let failed = win::recycle(&list);
             let ok = list.len() - failed;
             disktree::forget(&ids);
@@ -716,6 +740,7 @@ fn run(cmd: &str, a: &Value, cancel: &AtomicBool, progress: &(dyn Fn(Value) + Sy
             if list.iter().any(|p| is_protected_path(p)) {
                 return Err("un des éléments est un dossier système protégé".into());
             }
+            let _pins = host::verify_and_pin(&list, false)?;
             let failed = win::recycle(&list);
             let ok = list.len() - failed;
             if ok > 0 {
@@ -727,6 +752,9 @@ fn run(cmd: &str, a: &Value, cancel: &AtomicBool, progress: &(dyn Fn(Value) + Sy
         "files.delete_dirs" => {
             // dossiers vides uniquement : remove_dir échoue sur un dossier non vide
             let list = paths(&a["paths"]);
+            // un dossier contenu dans un autre de la liste disparaît avec lui : seuls les plus hauts sont verrouillés
+            let top: Vec<PathBuf> = list.iter().filter(|p| !list.iter().any(|q| q != *p && p.starts_with(q))).cloned().collect();
+            let _pins = host::verify_and_pin(&top, false)?;
             let mut ok = 0;
             for p in &list {
                 if !is_protected_path(p) && remove_empty_tree(p) {
@@ -745,13 +773,13 @@ fn run(cmd: &str, a: &Value, cancel: &AtomicBool, progress: &(dyn Fn(Value) + Sy
         "open" => {
             // pages des Paramètres et consoles de Windows uniquement
             let t = a["target"].as_str().unwrap_or("");
-            let allowed = ["mdsched.exe", "perfmon.exe", "taskschd.msc", "services.msc", "devmgmt.msc", "diskmgmt.msc", "cleanmgr.exe", "msconfig.exe", "rstrui.exe", "SystemPropertiesProtection.exe", "appwiz.cpl"];
+            let allowed = guard::OPEN_TOOLS;
             if t.starts_with("ms-settings:") && !t.chars().any(|c| c.is_control() || c.is_whitespace() || c == '"') {
                 // protocole résolu par l'Explorateur de l'utilisateur, jamais par un ShellExecute élevé
                 // (HKCU\Software\Classes\ms-settings est modifiable par l'utilisateur)
                 if win::is_elevated() { win::open_as_user(t) } else { win::shell_open(t) }
                 Ok(Value::Null)
-            } else if allowed.contains(&t) {
+            } else if t != "reliability" && allowed.contains(&t) {
                 // chemin complet dans System32 : ni App Paths ni PATH (modifiables par l'utilisateur)
                 let r = if t.ends_with(".msc") {
                     crate::win::command(win::system_tool("mmc.exe")).arg(win::system_tool(t)).spawn()
@@ -871,7 +899,7 @@ fn run(cmd: &str, a: &Value, cancel: &AtomicBool, progress: &(dyn Fn(Value) + Sy
             }
             // signature Microsoft vérifiée à chaque lancement (le dossier est modifiable par l'utilisateur)
             ps::run("sysint", &json!({ "action": "verify", "files": [file] }))?;
-            sysint::run(file, a["args"].as_str().unwrap_or(""), a["gui"].as_bool().unwrap_or(false), a["eula"].as_bool().unwrap_or(true), cancel, &|l| progress(json!({ "line": l })))
+            sysint::run(file, a["preset"].as_str(), a["gui"].as_bool().unwrap_or(false), a["eula"].as_bool().unwrap_or(true), cancel, &|l| progress(json!({ "line": l })))
         }
         "display.list" => Ok(display::list()),
         "display.test" => display::set_mode(a["device"].as_str().unwrap_or(""), a["width"].as_u64().unwrap_or(0) as u32, a["height"].as_u64().unwrap_or(0) as u32, a["hz"].as_u64().unwrap_or(0) as u32, true),
@@ -918,14 +946,26 @@ fn run(cmd: &str, a: &Value, cancel: &AtomicBool, progress: &(dyn Fn(Value) + Sy
             journal::add(&title, r["message"].as_str().unwrap_or(""), "", Value::Null);
             Ok(r)
         }
+        // exactement les identifiants montrés dans la confirmation, un par un
         "winget.upgradeAll" => {
-            let r = winget::upgrade_all(cancel, &|l| progress(json!({ "line": l })))?;
-            journal::add("Mise à jour de tous les logiciels", r["message"].as_str().unwrap_or(""), "", Value::Null);
-            Ok(r)
+            let ids: Vec<String> = a["ids"].as_array().map(|x| x.iter().filter_map(|i| i.as_str().map(String::from)).collect()).unwrap_or_default();
+            let (mut ok, mut failed) = (0, Vec::new());
+            for id in &ids {
+                if cancel.load(Ordering::Relaxed) {
+                    break;
+                }
+                let r = winget::upgrade(id, cancel, &|l| progress(json!({ "line": l })))?;
+                if r["ok"].as_bool() == Some(true) { ok += 1 } else { failed.push(format!("{id} : {}", r["message"].as_str().unwrap_or(""))) }
+            }
+            let message = if failed.is_empty() { format!("{ok} logiciel(s) mis à jour") } else { failed.join(" ; ") };
+            journal::add("Mise à jour de tous les logiciels", &message, "", Value::Null);
+            Ok(json!({ "ok": failed.is_empty(), "message": message }))
         }
         "backup.pick" => Ok(json!({ "path": backup::pick_folder(), })),
         "backup.free" => Ok(json!({ "free": backup::free_space(a["path"].as_str().unwrap_or("")) })),
         "backup.run" => {
+            // destination revalidée et verrouillée (elle et ses parents) pendant la sauvegarde
+            let _pins = host::verify_and_pin(&[PathBuf::from(a["dest"].as_str().unwrap_or(""))], true)?;
             let r = backup::run(a, cancel, progress)?;
             journal::add("Sauvegarde propre", r["report"][0].as_str().unwrap_or(""), "", Value::Null);
             Ok(r)
@@ -940,22 +980,7 @@ fn run(cmd: &str, a: &Value, cancel: &AtomicBool, progress: &(dyn Fn(Value) + Sy
     }
 }
 
-/// Dossiers qu'aucune action de fichiers ne doit toucher, même par erreur.
-fn is_protected_path(p: &std::path::Path) -> bool {
-    let s = p.to_string_lossy().to_lowercase().trim_end_matches('\\').to_string();
-    if s.len() <= 3 {
-        return true; // racine d'un lecteur
-    }
-    // dossiers lus par l'API : %SystemRoot%, %ProgramFiles%… sont modifiables par l'utilisateur
-    use windows_sys::Win32::UI::Shell::*;
-    let low = |p: Option<PathBuf>| p.map(|p| p.to_string_lossy().to_lowercase().trim_end_matches('\\').to_string()).unwrap_or_default();
-    let win = low(Some(win::windows_dir()));
-    let exact = [win.clone(), low(win::known_folder(&FOLDERID_ProgramFiles)), low(win::known_folder(&FOLDERID_ProgramFilesX86)), low(win::known_folder(&FOLDERID_ProgramData)), low(win::known_folder(&FOLDERID_Profile)), low(win::known_folder(&FOLDERID_RoamingAppData)), low(win::known_folder(&FOLDERID_LocalAppData)), low(win::known_folder(&FOLDERID_UserProfiles)), format!("{}\\users", win::system_drive().to_lowercase())];
-    if exact.iter().any(|e| !e.is_empty() && *e == s) {
-        return true;
-    }
-    !win.is_empty() && (s.starts_with(&format!("{win}\\system32")) || s.starts_with(&format!("{win}\\winsxs")) || s.starts_with(&format!("{win}\\syswow64")))
-}
+use host::is_protected_path;
 
 /// Supprime un dossier qui ne contient que des dossiers vides.
 fn remove_empty_tree(p: &std::path::Path) -> bool {

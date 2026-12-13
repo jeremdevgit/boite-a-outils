@@ -1,5 +1,23 @@
 # Historique des versions
 
+## Windows 2.6.0 — 2026-12-13 — Confirmations en mode administrateur
+
+- Windows : en mode administrateur, toute commande sensible envoyée par l'interface (service, registre, démarrage, suppression de fichiers, nettoyage, installation winget, outils de réparation, consoles de Windows, outils Sysinternals, annulation d'une modification…) demande d'abord une confirmation native : boîte de dialogue Windows créée par le processus élevé, appartenant à la fenêtre principale, bouton par défaut « Non », texte construit en Rust à partir des seuls arguments validés (cibles exactes, cinq premiers chemins et leur nombre, jamais un texte venu de la page), dans les 8 langues. Une confirmation par demande, une seule pour les actions groupées, une boîte à la fois. Refus : « Action annulée » dans l'interface, rien n'est modifié. Sans élévation, comportement inchangé.
+- Windows : table unique de classement des commandes (lecture seule ou sensible), y compris par script et par action pour `ps` ; une commande inconnue est refusée.
+- Windows : listes fermées d'arguments : services (nom validé et existant, états permis), valeurs du registre gérées par l'application, entrées de démarrage, identifiants winget, serveurs DNS, outils et consoles ; actions sur les fichiers : chemins relatifs, UNC, `\\?\`, flux ADS, jokers, jonctions et dossiers système refusés.
+- Windows : Sysinternals : plus d'arguments libres. Les outils en ligne de commande se lancent avec un préréglage en lecture seule choisi dans la liste ; les autres se téléchargent seulement. PsExec n'est plus proposé.
+- CI : crochet de réponse automatique aux confirmations derrière la fonctionnalité `test-hooks` (jamais dans la version distribuée, marqueur contrôlé par `tools/release.ps1`), tests des refus et acceptations, gardes statiques de la table.
+- SECURITY.md : la « limite connue » est remplacée par la description de la protection et de ce qui reste.
+
+### English
+
+- Windows: in administrator mode, every sensitive command sent by the interface (service, registry, startup, file deletion, cleanup, winget install, repair tools, Windows consoles, Sysinternals tools, undoing a change…) first asks for a native confirmation: a Windows dialog created by the elevated process, owned by the main window, default button "No", text built in Rust from the validated arguments only (exact targets, first five paths and their count, never text coming from the page), in the 8 languages. One confirmation per request, a single one for grouped actions, one dialog at a time. A refusal shows "Action cancelled" in the interface and nothing is changed. Without elevation, behavior is unchanged.
+- Windows: a single classification table for commands (read-only or sensitive), including per script and per action for `ps`; an unknown command is refused.
+- Windows: closed argument lists: services (validated and existing name, allowed states), registry values managed by the application, startup entries, winget identifiers, DNS servers, tools and consoles; file actions refuse relative, UNC, `\\?\`, ADS, wildcard, junction and system paths.
+- Windows: Sysinternals: no more free arguments. Command-line tools run with a read-only preset chosen from a list; the others can only be downloaded. PsExec is no longer offered.
+- CI: automatic-answer hook for confirmations behind the `test-hooks` feature (never in the distributed build, marker checked by `tools/release.ps1`), tests of refusals and approvals, static guards on the table.
+- SECURITY.md: the "known limitation" is replaced by the description of the protection and of what remains.
+
 ## Windows 2.5.0 · macOS 1.8.0 — 2026-12-12 — Mise à jour automatique et améliorations
 
 - Windows : mise à jour automatique signée. Vérification 10 s après le lancement puis toutes les 24 h (désactivable dans « Application », bouton « Rechercher maintenant »), bandeau « Version X disponible » avec les nouveautés en texte brut, « Installer » / « Plus tard ». L'installateur est téléchargé dans le magasin privé protégé, sa signature minisign est vérifiée sur ce fichier (ouvert sans partage en écriture jusqu'au lancement, pas de fenêtre TOCTOU), puis il s'exécute en silencieux (`/S --relance`) et l'application repart. Refus si la signature est absente ou invalide, si la version n'est pas strictement supérieure, si le fichier dépasse 200 Mo ou si le nom du fichier diffère. Seule connexion ajoutée : GitHub.
