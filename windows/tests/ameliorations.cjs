@@ -235,7 +235,7 @@ console.log('ameliorations.cjs : OK');
     ['webview2.ps1', 'Start-Process -FilePath $f -ArgumentList'],
   ];
   for (const f of fs.readdirSync(psDir).filter(n => n.endsWith('.ps1'))) {
-    fs.readFileSync(path.join(psDir, f), 'utf8').split('\n').forEach((l, i) => {
+    fs.readFileSync(path.join(psDir, f), 'utf8').split(/\r?\n/).forEach((l, i) => {
       const code = l.replace(/#.*$/, '');
       if (/Start-Process/i.test(code)) assert.ok(START_OK.some(([file, frag]) => file === f && code.includes(frag)), `${f}:${i + 1} Start-Process hors liste blanche`);
       const bare = code.replace(/'[^']*'/g, "''");
