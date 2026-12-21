@@ -7,7 +7,9 @@ import PackageDescription
 let package = Package(
     name: "BoiteAOutils",
     platforms: [.macOS(.v14)],
-    dependencies: [.package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.10.1")],
+    dependencies: [
+        .package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.11.0")
+    ],
     targets: [
         .executableTarget(
             name: "BoiteAOutils",
